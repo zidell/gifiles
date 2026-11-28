@@ -1041,6 +1041,25 @@ private slots:
 #endif
     }
 
+    void sshTrashMountedFixture()
+    {
+        const QString file = qEnvironmentVariable("GIFILES_TEST_SSH_TRASH_FILE");
+        if (file.isEmpty())
+            QSKIP("set GIFILES_TEST_SSH_TRASH_FILE to a disposable file created on the SSHFS host");
+        const OpResult trashed = run(makeJob(Job::Trash, {file}));
+        QVERIFY2(trashed.errors.isEmpty(), qPrintable(trashed.errors.join(QLatin1Char('\n'))));
+        QCOMPARE(trashed.record.steps.size(), 1);
+        auto restore = qScopeGuard([&] { run(replayJob(Job::Undo, trashed.record)); });
+        QVERIFY(SshTrash::isLocation(trashed.record.steps.first().to));
+        const auto undone = run(replayJob(Job::Undo, trashed.record));
+        QVERIFY2(undone.errors.isEmpty(), qPrintable(undone.errors.join(QLatin1Char('\n'))));
+        restore.dismiss();
+        const auto redone = run(replayJob(Job::Redo, undone.record));
+        QVERIFY2(redone.errors.isEmpty(), qPrintable(redone.errors.join(QLatin1Char('\n'))));
+        QCOMPARE(redone.record.steps.size(), 1);
+        QVERIFY(SshTrash::isLocation(redone.record.steps.first().to));
+    }
+
     void sshTrashMountedIntegration()
     {
         const QString parent = qEnvironmentVariable("GIFILES_TEST_SSH_TRASH_DIR");

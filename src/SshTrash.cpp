@@ -12,7 +12,13 @@
 #include <QProcess>
 #include <QUuid>
 #include <map>
+#include <utility>
 
+#ifdef Q_OS_LINUX
+#include "LinuxMounts.h"
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #ifdef Q_OS_MACOS
 #include <libproc.h>
 #include <sys/sysctl.h>
@@ -104,8 +110,67 @@ std::optional<Mount> parseMount(const QStringList &argv)
     return m;
 }
 
+#ifdef Q_OS_LINUX
+static QList<Mount> linuxSshfsMounts()
+{
+    QFile mountInfo(QStringLiteral("/proc/self/mountinfo"));
+    if (!mountInfo.open(QIODevice::ReadOnly))
+        return {};
+    QStringList roots;
+    for (const auto &mount : LinuxMounts::parse(mountInfo.readAll()))
+        if (mount.type == "fuse.sshfs")
+            roots << mount.root;
+    if (roots.isEmpty())
+        return {};
+
+    // The mount source may be a custom fsname. The owning sshfs process has the
+    // real host, remote root and SSH options, with argument boundaries intact.
+    QList<Mount> out;
+    struct stat ownNamespace {};
+    if (::stat("/proc/self/ns/mnt", &ownNamespace) == 0) {
+        const QDir proc(QStringLiteral("/proc"));
+        for (const QFileInfo &pid : proc.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Unsorted)) {
+            if (pid.ownerId() != ::geteuid())
+                continue;
+            const QDir process(pid.absoluteFilePath());
+            const QString executable = QFile::symLinkTarget(process.filePath(QStringLiteral("exe")));
+            if (QFileInfo(executable).fileName() != QLatin1String("sshfs"))
+                continue;
+            struct stat mountNamespace {};
+            const auto ns = QFile::encodeName(process.filePath(QStringLiteral("ns/mnt")));
+            if (::stat(ns.constData(), &mountNamespace) != 0 || mountNamespace.st_dev != ownNamespace.st_dev
+                || mountNamespace.st_ino != ownNamespace.st_ino)
+                continue;
+            QFile cmdline(process.filePath(QStringLiteral("cmdline")));
+            if (!cmdline.open(QIODevice::ReadOnly))
+                continue;
+            auto args = cmdline.readAll().split('\0');
+            if (!args.isEmpty() && args.constLast().isEmpty())
+                args.removeLast();
+            QStringList argv;
+            for (const auto &arg : std::as_const(args))
+                argv << QFile::decodeName(arg);
+            if (auto mount = parseMount(argv); mount && roots.contains(mount->localRoot))
+                out << *mount;
+        }
+    }
+
+    for (const auto &root : roots) {
+        bool found = false;
+        for (const auto &mount : std::as_const(out))
+            found |= mount.localRoot == root;
+        if (!found)
+            out << Mount{root, {}, {}, {}, QStringLiteral("unresolved SSHFS mount")};
+    }
+    return out;
+}
+#endif
+
 QList<Mount> mountedSshfs()
 {
+#ifdef Q_OS_LINUX
+    return linuxSshfsMounts();
+#else
     QList<Mount> out;
 #ifdef Q_OS_MACOS
     // fuse-t's cached mount source only says "fuse-t:/volume". Read the running sshfs argv
@@ -179,6 +244,7 @@ QList<Mount> mountedSshfs()
     }
 #endif
     return out;
+#endif
 }
 
 QString helperSource()

@@ -483,8 +483,10 @@ again; leave out what only mattered once.
   exposed a QSortFilterProxyModel / QItemSelectionModel parent lookup crash. The widget regression
   checks that no old current index remains when its parent disappears.
 
-- **Server-native trash on macOS SSHFS:** `SshTrash` discovers live sshfs argv through
-  `KERN_PROCARGS2` and matches active mount roots. fuse-t/SSHFS mounts without an unambiguous
+- **Mac server trash over SSHFS:** `SshTrash` matches live sshfs argv against active mount roots.
+  On macOS it reads `KERN_PROCARGS2`. On Linux it reads `/proc/self/mountinfo` and same-user
+  sshfs processes in the current mount namespace, which also handles custom `fsname` values.
+  fuse-t/SSHFS mounts without an unambiguous
   connection fail closed; never send them to the client's trash. Revalidate mappings per request.
   A job reuses an SSH/Swift helper per endpoint; fixed Foundation code invokes the Mac server's
   native trash API. JSON lines carry paths, version and request id; user paths never enter a shell
@@ -496,7 +498,8 @@ again; leave out what only mattered once.
   `GIFILES_TEST_SSH_TRASH_DIR` enables the owned-temp-file integration in unit_fileops (home and
   external-volume mounts). SSHFS/fuse-t/NFS can negatively cache a name removed through the client
   even after a native server restore; the integration waits for that separate cache to expire.
-  Windows/Linux retain their existing local trash path; SSHFS discovery is macOS-specific.
+  `GIFILES_TEST_SSH_TRASH_FILE` tests trash, undo and redo with a disposable file prepared directly
+  on the server. Windows clients use the existing local trash path.
 
 ## Not verified yet
 
