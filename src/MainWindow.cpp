@@ -163,11 +163,17 @@ QStringList localPaths(const QList<QUrl> &urls)
     return out;
 }
 
+constexpr QDir::Filters commandEntries = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+
 QStringList commandDirectoryEntries(const QString &dir)
 {
-    const QDir::Filters all = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
-    return QDir(dir).entryList(all);
+    return QDir(dir).entryList(commandEntries);
 }
+
+struct CommandOutputs {
+    QStringList paths;
+    QString folderToRename;
+};
 
 class ActivityProcess : public QProcess {
 public:
@@ -821,6 +827,13 @@ void MainWindow::createActions()
                            else
                                m_tabs->setCurrentIndex((m_tabs->currentIndex() + m_tabs->count() - 1) % m_tabs->count());
                        });
+    for (int i = 0; i < 9; ++i) {
+        QAction *action = act(QStringLiteral("파일 탭 %1").arg(i + 1), [this, i] {
+            if (i < m_tabs->count())
+                m_tabs->setCurrentIndex(i);
+        });
+        m_tabs->addAction(action);
+    }
 }
 
 void MainWindow::createMenus()
@@ -1067,6 +1080,15 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *ev)
         ev->ignore();
         return true;
     }
+    if ((ev->type() == QEvent::ShortcutOverride || ev->type() == QEvent::KeyPress) && dynamic_cast<TaskTerminal *>(obj)) {
+        const int index = Shortcuts::instance()->terminalTabIndex(static_cast<QKeyEvent *>(ev));
+        if (index >= 0) {
+            if (ev->type() == QEvent::KeyPress && index < m_termTabs->count())
+                m_termTabs->setCurrentIndex(index);
+            ev->accept();
+            return true;
+        }
+    }
     if (obj == m_tabs->tabBar() && tabBarEvent(ev))
         return true;
     if (obj == this && m_folderTree && m_folderTree->isVisible() && ev->type() == QEvent::Resize)
@@ -1123,6 +1145,7 @@ void MainWindow::showMessage(const QString &text, int ms)
 TaskTerminal *MainWindow::addTask(const QString &title, const QStringList &details, std::function<void()> cancel)
 {
     auto *task = new TaskTerminal(title, details, std::move(cancel), m_termStacks);
+    task->installEventFilter(this);
     showTask(task);
     return task;
 }
@@ -1401,21 +1424,23 @@ void MainWindow::runCommandNow(const QVariantMap &command, const QStringList &pa
     const QString label = command.value(QStringLiteral("label")).toString();
     const QString dir = tab()->path();
     QString request = prompt;
-    if (command.value(QStringLiteral("id")).toString() == QLatin1String("ai") && !request.isEmpty())
+    const QString id = command.value(QStringLiteral("id")).toString();
+    if (id == QLatin1String("ai") && !request.isEmpty())
         request += aiMissingToolRecovery();
     const QString line = TerminalWidget::expandCommand(command.value(QStringLiteral("command")).toString(), paths, request, dir);
     const bool terminal = command.value(QStringLiteral("terminal"), true).toBool();
     Log::write("command", QStringLiteral("%1 on %2 item(s), %3").arg(label).arg(paths.size()).arg(terminal ? "terminal" : "quiet"));
     RecentFolders::instance()->note(paths.isEmpty() ? dir : QFileInfo(paths.first()).absolutePath());
     const QString cwd = paths.isEmpty() ? dir : QFileInfo(paths.first()).absolutePath();
+    const CommandOutputTarget target{tab(), dir, id == QLatin1String("new_folder")};
     if (terminal)
-        runInTerminal(label, line, cwd);
+        runInTerminal(label, line, cwd, target);
     else
-        runQuietly(label, line, cwd);
+        runQuietly(label, line, cwd, target);
 }
 
 // A background selection command streams into a task tab. The list selects its new items on success.
-void MainWindow::runQuietly(const QString &label, const QString &command, const QString &dir)
+void MainWindow::runQuietly(const QString &label, const QString &command, const QString &dir, const CommandOutputTarget &target)
 {
     auto *proc = new ActivityProcess(this);
     proc->setWorkingDirectory(dir);
@@ -1467,7 +1492,7 @@ void MainWindow::runQuietly(const QString &label, const QString &command, const 
     });
     // Compare directory snapshots off the GUI thread, including on remote mounts.
     auto *initial = new QFutureWatcher<QStringList>(this);
-    connect(initial, &QFutureWatcher<QStringList>::finished, this, [this, initial, proc, label, finish, dir] {
+    connect(initial, &QFutureWatcher<QStringList>::finished, this, [this, initial, proc, label, finish, dir, target] {
         const QStringList before = initial->result();
         initial->deleteLater();
         if (proc->cancelRequested()) {
@@ -1475,35 +1500,68 @@ void MainWindow::runQuietly(const QString &label, const QString &command, const 
             return;
         }
         connect(proc, &QProcess::finished, this,
-                [this, proc, label, finish, dir, before](int code, QProcess::ExitStatus status) {
+                [this, proc, label, finish, dir, before, target](int code, QProcess::ExitStatus status) {
             Log::write("command", QStringLiteral("%1 finished, exit %2").arg(label).arg(code));
             const bool succeeded = !proc->cancelRequested() && status == QProcess::NormalExit && code == 0;
             finish(succeeded ? QString() : Gifiles::tr("명령이 오류로 끝났습니다 (종료 코드 %1).").arg(code));
             if (succeeded)
-                selectCommandOutput(dir, before);
+                selectCommandOutput(dir, before, target);
         });
         proc->start();
     });
     initial->setFuture(QtConcurrent::run(commandDirectoryEntries, dir));
 }
 
-void MainWindow::selectCommandOutput(const QString &dir, const QStringList &before)
+void MainWindow::selectCommandOutput(const QString &dir, const QStringList &before, const CommandOutputTarget &target)
 {
-    auto *after = new QFutureWatcher<QStringList>(this);
-    connect(after, &QFutureWatcher<QStringList>::finished, this, [this, after, dir, before] {
-        const QStringList entries = after->result();
+    auto *after = new QFutureWatcher<CommandOutputs>(this);
+    connect(after, &QFutureWatcher<CommandOutputs>::finished, this, [this, after, dir, target] {
+        const CommandOutputs outputs = after->result();
         after->deleteLater();
-        if (!tab() || QDir(tab()->path()) != QDir(dir))
+        BrowserTab *current = tab();
+        if (!current)
             return;
-        const QSet<QString> oldNames(before.begin(), before.end());
-        QStringList made;
-        for (const QString &name : entries)
-            if (!oldNames.contains(name))
-                made << QDir(dir).filePath(name);
-        if (!made.isEmpty())
-            tab()->selectPaths(made);
+        const bool inOutputFolder = QDir(current->path()) == QDir(dir);
+        if (target.renameFolder) {
+            // In columns, selecting a folder makes it the tab's path while its siblings stay visible.
+            const bool inSourceColumn = current->mode() == BrowserTab::Columns
+                && QDir(QFileInfo(target.path).absolutePath()) == QDir(dir)
+                && (inOutputFolder || QDir(QFileInfo(current->path()).absolutePath()) == QDir(dir));
+            const bool inSourceFolder = QDir(current->path()) == QDir(target.path) && util::isInside(dir, target.path);
+            if (current != target.tab || (!inSourceFolder && !inSourceColumn))
+                return;
+        } else if (!inOutputFolder) {
+            return;
+        }
+        if (!outputs.folderToRename.isEmpty()) {
+            const QString name = QFileInfo(outputs.folderToRename).fileName();
+            if (inOutputFolder && !name.contains(m_search->text(), Qt::CaseInsensitive))
+                m_search->clear(); // the new folder must be visible to edit its name
+            current->selectPaths({outputs.folderToRename}, true);
+        } else if (!outputs.paths.isEmpty()) {
+            current->selectPaths(outputs.paths);
+        }
     });
-    after->setFuture(QtConcurrent::run(commandDirectoryEntries, dir));
+    after->setFuture(QtConcurrent::run([dir, before, renameFolder = target.renameFolder] {
+        const QDir folder(dir);
+        const QSet<QString> oldNames(before.begin(), before.end());
+        CommandOutputs outputs;
+        QStringList newFolders;
+        for (const QString &name : folder.entryList(commandEntries)) {
+            if (oldNames.contains(name))
+                continue;
+            const QString path = folder.absoluteFilePath(name);
+            outputs.paths << path;
+            if (renameFolder) {
+                const QFileInfo entry(path);
+                if (!entry.isSymLink() && entry.isDir())
+                    newFolders << path;
+            }
+        }
+        if (newFolders.size() == 1)
+            outputs.folderToRename = newFolders.constFirst();
+        return outputs;
+    }));
 }
 
 // Finder's 추출: whatever of Gifiles is on the drive leaves it first (browser tabs of every window go
@@ -1577,7 +1635,7 @@ void MainWindow::eject(const QString &root)
     wait->start();
 }
 
-void MainWindow::runInTerminal(const QString &label, const QString &command, const QString &dir)
+void MainWindow::runInTerminal(const QString &label, const QString &command, const QString &dir, const CommandOutputTarget &target)
 {
     // A one-shot PTY owns the real exit status, without borrowing an open shell or its input.
     auto *task = new TerminalWidget(m_termStacks);
@@ -1596,17 +1654,17 @@ void MainWindow::runInTerminal(const QString &label, const QString &command, con
     });
 
     auto *initial = new QFutureWatcher<QStringList>(task);
-    connect(initial, &QFutureWatcher<QStringList>::finished, task, [this, task, initial, label, command, dir] {
+    connect(initial, &QFutureWatcher<QStringList>::finished, task, [this, task, initial, label, command, dir, target] {
         const QStringList before = initial->result();
         initial->deleteLater();
         if (!m_tasks.contains(task))
             return;
-        connect(task, &TerminalWidget::commandFinished, this, [this, task, label, dir, before](int code) {
+        connect(task, &TerminalWidget::commandFinished, this, [this, task, label, dir, before, target](int code) {
             Log::write("command", QStringLiteral("%1 finished, exit %2").arg(label).arg(code));
             if (code == 0) {
                 closeTask(task);
                 showMessage(Gifiles::tr("'%1' 완료").arg(label), 3000);
-                selectCommandOutput(dir, before);
+                selectCommandOutput(dir, before, target);
             } else {
                 showMessage(Gifiles::tr("'%1' 실패").arg(label), 5000);
             }
@@ -2866,7 +2924,7 @@ void MainWindow::showContextMenu(const QPoint &globalPos, bool onItem)
         add(m_revealAct, 'I');
         add(m_copyPathAct, 'A');
         menu.addSeparator();
-        add(m_modeGallery, '1'); // as ⌘1 / ⌘2 / ⌘3
+        add(m_modeGallery, '1');
         add(m_modeList, '2');
         add(m_modeColumns, '3');
         menu.addSeparator();

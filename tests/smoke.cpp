@@ -429,7 +429,7 @@ private slots:
         key(Qt::Key_Down, Qt::ShiftModifier);
         QCOMPARE(tab()->selectedPaths().size(), 3);
 
-        key(Qt::Key_1, Qt::ControlModifier);
+        key(Qt::Key_1, Qt::ControlModifier | Qt::AltModifier);
         QCOMPARE(tab()->mode(), BrowserTab::Gallery);
         for (QAction *a : m_win->actions()) // the toolbar's view buttons follow
             if (a->isCheckable() && a->text() == QStringLiteral("갤러리로"))
@@ -441,7 +441,7 @@ private slots:
         shot("2-gallery");
 
         tab()->selectPaths({p("Beta/inner")});
-        key(Qt::Key_3, Qt::ControlModifier);
+        key(Qt::Key_3, Qt::ControlModifier | Qt::AltModifier);
         QCOMPARE(tab()->mode(), BrowserTab::Columns);
         // In column view the selected folder is the current folder (its contents show to the right).
         QTRY_COMPARE(tab()->path(), p("Beta/inner"));
@@ -452,7 +452,7 @@ private slots:
         QTest::qWait(600); // column view scrolls with an animation
         shot("3b-columns-file");
 
-        key(Qt::Key_2, Qt::ControlModifier);
+        key(Qt::Key_2, Qt::ControlModifier | Qt::AltModifier);
         QCOMPARE(tab()->mode(), BrowserTab::List);
         tab()->navigate(m_tmp.path());
         tab()->focusView();
@@ -1077,7 +1077,7 @@ private slots:
         QTRY_VERIFY(third->hasFocus());
         QCOMPARE(m_win->findChild<QTabWidget *>()->count(), browserTabs);
 
-        // ⌘1–⌘9 in the terminal pick a terminal tab; the list keeps its view (⌘1 there is the gallery).
+        // ⌘1–⌘9 in the terminal pick a terminal tab and leave the file view mode alone.
         const BrowserTab::Mode mode = tab()->mode();
         key(Qt::Key_1, kTabMods);
         QTRY_COMPARE(bar->currentIndex(), 0);
@@ -1285,10 +1285,10 @@ private slots:
     {
         // Gallery chosen in Alpha sticks to Alpha; the parent keeps its own (list) view.
         tab()->navigate(m_tmp.path());
-        key(Qt::Key_2, Qt::ControlModifier);
+        key(Qt::Key_2, Qt::ControlModifier | Qt::AltModifier);
         tab()->navigate(p("Alpha"));
         tab()->focusView();
-        key(Qt::Key_1, Qt::ControlModifier);
+        key(Qt::Key_1, Qt::ControlModifier | Qt::AltModifier);
         QCOMPARE(tab()->mode(), BrowserTab::Gallery);
         tab()->navigate(m_tmp.path());
         QCOMPARE(tab()->mode(), BrowserTab::List);
@@ -1584,44 +1584,82 @@ private slots:
         QTRY_VERIFY(Settings::instance()->problems().isEmpty());
     }
 
-    void selectionCommandRunsInTerminal()
+    void selectionCommandMovesToFolderAndStartsRename()
     {
 #if defined(Q_OS_MACOS)
         Settings::instance()->setValue(Settings::TermShell, QStringLiteral("/bin/sh")); // no user rc files
 #elif !defined(Q_OS_WIN)
         Settings::instance()->setValue(Settings::TermShell, QStringLiteral("/bin/bash"));
 #endif
-        QDir().mkpath(p("cmdtest"));
+        QVERIFY(makeFixture(QStringLiteral("cmdtest")));
+        tab()->setMode(BrowserTab::List);
         const QStringList names = {QStringLiteral("a b.txt"), QStringLiteral("한글 '따옴표'.txt"), QStringLiteral("it's $HOME `x`.txt")};
-        QStringList paths;
-        for (const QString &n : names) {
+        for (const QString &n : names)
             write(QStringLiteral("cmdtest/") + n, "x\n");
-            paths << p(QStringLiteral("cmdtest/") + n);
-        }
-        // The built-in "새로운 폴더" command, as config.toml lists it on this platform: it runs
-        // quietly (terminal = false), without opening the terminal.
+        // Run the default command from the same context submenu the user opens.
         const QVariantMap folder = Settings::instance()->selectionCommand(QStringLiteral("new_folder"));
         QCOMPARE(folder.value(QStringLiteral("terminal")).toBool(), false);
         const bool termOpen = m_win->findChild<TerminalWidget *>() && m_win->findChild<TerminalWidget *>()->isVisible();
         tab()->navigate(p("cmdtest"));
-        m_win->runSelectionCommand(folder, paths);
+        auto *search = m_win->findChild<QLineEdit *>(QStringLiteral("search"));
+        QVERIFY(search);
+        search->setText(QStringLiteral(".txt")); // the new folder would be hidden by this filter
+        QTRY_COMPARE(tab()->itemCount(), names.size());
+        tab()->focusView();
+        tab()->selectAll();
+        QCOMPARE(tab()->selectedPaths().size(), names.size());
+        onNextPopup([](QWidget *popup) {
+            QTest::keyClick(popup, Qt::Key_S);
+            auto *sub = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            QVERIFY(sub && sub != popup);
+            QTest::keyClick(sub, Qt::Key_N);
+        });
+        emit tab()->contextMenuRequested(tab()->selectionMenuPos(), true);
+        m_win->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_win));
         for (const QString &n : names)
             QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(p(QStringLiteral("cmdtest/새 폴더/") + n)), 20000);
-        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/새 폴더")}); // the new folder is selected
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/새 폴더")});
+        QTRY_COMPARE(focus()->objectName(), QStringLiteral("renameEdit"));
+        auto *editor = qobject_cast<QLineEdit *>(focus());
+        QVERIFY(editor);
+        QCOMPARE(editor->selectedText(), QStringLiteral("새 폴더"));
+        QVERIFY(search->text().isEmpty());
         QCOMPARE(m_win->findChild<TerminalWidget *>() && m_win->findChild<TerminalWidget *>()->isVisible(), termOpen);
-        // The same command with terminal = true runs in the terminal.
+        shot(QStringLiteral("selection-folder-rename"));
+        type(QStringLiteral("정리한 항목"));
+        key(Qt::Key_Return);
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/정리한 항목")});
+        // The command also opens the rename editor when run in the terminal on an expanded folder.
         QStringList moved;
         for (const QString &n : names)
-            moved << p(QStringLiteral("cmdtest/새 폴더/") + n);
+            moved << p(QStringLiteral("cmdtest/정리한 항목/") + n);
         QVariantMap shown = folder;
         shown.insert(QStringLiteral("terminal"), true);
-        tab()->navigate(p("cmdtest/새 폴더"));
-        QTRY_COMPARE(tab()->path(), p("cmdtest/새 폴더"));
-        m_win->runSelectionCommand(shown, moved);
+        auto *tree = qobject_cast<QTreeView *>(tab()->view());
+        QVERIFY(tree);
+        const QPersistentModelIndex parent(tree->currentIndex());
+        tree->expand(parent);
+        QTRY_COMPARE(tree->model()->rowCount(parent), names.size());
+        tab()->selectPaths(moved);
+        QTRY_COMPARE(tab()->selectedPaths().size(), moved.size());
+        m_win->runSelectionCommand(shown, tab()->selectedPaths());
         for (const QString &n : names)
-            QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(p(QStringLiteral("cmdtest/새 폴더/새 폴더/") + n)), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(p(QStringLiteral("cmdtest/정리한 항목/새 폴더/") + n)), 20000);
         QTRY_VERIFY(m_win->findChildren<TerminalWidget *>().isEmpty());
-        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/새 폴더/새 폴더")});
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/정리한 항목/새 폴더")});
+        QTRY_COMPARE(focus()->objectName(), QStringLiteral("renameEdit"));
+        key(Qt::Key_Escape);
+
+        // In columns, a selected folder is also the browser's current path.
+        tab()->setMode(BrowserTab::Columns);
+        const QString selectedFolder = p("cmdtest/정리한 항목");
+        tab()->selectPaths({selectedFolder});
+        QTRY_COMPARE(tab()->path(), selectedFolder);
+        m_win->runSelectionCommand(folder, tab()->selectedPaths());
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/새 폴더")});
+        QTRY_COMPARE(focus()->objectName(), QStringLiteral("renameEdit"));
+        key(Qt::Key_Escape);
         tab()->navigate(m_tmp.path());
     }
 
@@ -3064,6 +3102,14 @@ private slots:
         QCOMPARE(tabs->currentIndex(), 0);
         auto pathAt = [tabs](int i) { return static_cast<BrowserTab *>(tabs->widget(i))->path(); };
         w2->tab()->focusView();
+        const auto mode = w2->tab()->mode();
+        key(Qt::Key_3, Qt::ControlModifier);
+        QTRY_COMPARE(tabs->currentIndex(), 2);
+        QCOMPARE(w2->tab()->mode(), mode);
+        key(Qt::Key_9, Qt::ControlModifier); // no ninth tab
+        QCOMPARE(tabs->currentIndex(), 2);
+        key(Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(tabs->currentIndex(), 0);
         key(Qt::Key_Tab, kTerminalMods); // ⌃Tab: next tab
         QTRY_COMPARE(tabs->currentIndex(), 1);
         QCOMPARE(w2->tab()->path(), pathAt(1));
@@ -3707,11 +3753,28 @@ private slots:
         QTRY_VERIFY(task->toPlainText().contains(QStringLiteral("first line")));
         QVERIFY(focus() != task);
         QCOMPARE(termTabs->count(), previousTabs + 1);
+        // The number keys can leave a read-only task tab, just as they can leave a shell tab.
+        QVariantMap otherCommand = command;
+        otherCommand.insert(QStringLiteral("label"), QStringLiteral("두 번째 작업"));
+        m_win->runSelectionCommand(otherCommand, {dir + QStringLiteral("/input")});
+        QPointer<QPlainTextEdit> otherTask;
+        for (auto *edit : m_win->findChildren<QPlainTextEdit *>(QStringLiteral("taskTerminal")))
+            if (edit != task)
+                otherTask = edit;
+        QTRY_VERIFY(otherTask && otherTask->isVisible());
+        otherTask->setFocus();
+        key(Qt::Key(Qt::Key_1 + previousTabs), Qt::ControlModifier);
+        QTRY_COMPARE(termTabs->currentIndex(), previousTabs);
+        QTRY_VERIFY(task->hasFocus());
+        key(Qt::Key(Qt::Key_1 + previousTabs + 1), Qt::ControlModifier);
+        QTRY_COMPARE(termTabs->currentIndex(), previousTabs + 1);
+        QTRY_VERIFY(otherTask->hasFocus());
+        tab()->focusView();
         tab()->selectPaths({dir + QStringLiteral("/input")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 1);
         shot(QStringLiteral("task-terminal-running"));
         QVERIFY(QFile::remove(gate));
-        QTRY_VERIFY_WITH_TIMEOUT(!task, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(!task && !otherTask, 20000);
         QCOMPARE(termTabs->count(), previousTabs);
     }
 

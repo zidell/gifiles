@@ -136,13 +136,18 @@ private:
     // AI button: asks for a one-line request and runs the configured CLI (claude -p, codex exec)
     // in the terminal panel with the request and the selected items' paths.
     void runCommandNow(const QVariantMap &command, const QStringList &paths, const QString &prompt);
-    void runQuietly(const QString &label, const QString &command, const QString &dir);
+    struct CommandOutputTarget {
+        QPointer<BrowserTab> tab;
+        QString path;
+        bool renameFolder;
+    };
+    void runQuietly(const QString &label, const QString &command, const QString &dir, const CommandOutputTarget &target);
     void eject(const QString &root);
     bool closeFrontWindow();
     // One line of input in a small popup under `anchor`; `done` gets the text on Enter.
     void askLine(const QString &placeholder, const QString &note, std::function<void(const QString &)> done);
-    void runInTerminal(const QString &label, const QString &command, const QString &dir);
-    void selectCommandOutput(const QString &dir, const QStringList &before);
+    void runInTerminal(const QString &label, const QString &command, const QString &dir, const CommandOutputTarget &target);
+    void selectCommandOutput(const QString &dir, const QStringList &before, const CommandOutputTarget &target);
     void showInfo();
     void revealInFileManager(); // Finder / Explorer / the desktop's file manager
     void checkForUpdates();     // 업데이트 확인…: the result in a message box

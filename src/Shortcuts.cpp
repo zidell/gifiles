@@ -82,10 +82,10 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "경로 복사")), edit, L{"Ctrl+Alt+C"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "전체 선택")), edit, L{"Ctrl+A"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "찾기")), edit, L{"Ctrl+F"}),
-            // Same numbers as Finder: ⌘1 icons (gallery here), ⌘2 list, ⌘3 columns.
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "갤러리로")), view, L{"Ctrl+1"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "목록으로")), view, L{"Ctrl+2"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컬럼으로")), view, L{"Ctrl+3"}),
+            // Option/Alt distinguishes view changes from the numbered tab shortcuts.
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "갤러리로")), view, L{"Ctrl+Alt+1"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "목록으로")), view, L{"Ctrl+Alt+2"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컬럼으로")), view, L{"Ctrl+Alt+3"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "숨김 파일 보기")), view, L{"Ctrl+Shift+.", "Ctrl+Shift+>", "Ctrl+>"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "사이드바 보기")), view, mac ? L{"Ctrl+Meta+S"} : L{"Ctrl+Alt+S"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "미리보기 보기")), view, L{"Ctrl+Shift+P"}),
@@ -137,7 +137,15 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "미디어 재생·일시정지")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "퀵 뷰어 조작")), L{"Return"}, QStringLiteral("preview"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 새 탭")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 조작")), L{"Ctrl+T"}, QStringLiteral("terminal"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 닫기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 조작")), L{"Ctrl+W"}, QStringLiteral("terminal"));
-        // ⌘1–⌘9 (Ctrl elsewhere) pick the terminal tab while the terminal has focus; elsewhere they stay the view keys.
+        for (const char *id : {QT_TRANSLATE_NOOP("Gifiles", "파일 탭 1"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 2"),
+                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 3"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 4"),
+                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 5"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 6"),
+                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 7"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 8"),
+                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 9")}) {
+            const QString name = QString::fromUtf8(id);
+            l << e(name, win, L{QStringLiteral("Ctrl+") + name.right(1)}, QStringLiteral("files"));
+        }
+        // ⌘1–⌘9 (Ctrl elsewhere) pick a tab in the focused pane.
         for (const char *id : {QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 1"), QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 2"),
                                QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 3"), QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 4"),
                                QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 5"), QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 6"),
@@ -264,6 +272,14 @@ bool Shortcuts::matches(const QString &id, const QKeyEvent *event) const
         if (k.matches(pressed) == QKeySequence::ExactMatch)
             return true;
     return false;
+}
+
+int Shortcuts::terminalTabIndex(const QKeyEvent *event) const
+{
+    for (int i = 1; i <= 9; ++i)
+        if (matches(QStringLiteral("터미널 탭 %1").arg(i), event))
+            return i - 1;
+    return -1;
 }
 
 QStringList Shortcuts::toStrings(const QList<QKeySequence> &keys)

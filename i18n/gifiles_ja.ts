@@ -1904,6 +1904,42 @@ command 内のプレースホルダは実行時に置き換えられます (各�
         <translation>ターミナルのタブを閉じる</translation>
     </message>
     <message>
+        <source>파일 탭 1</source>
+        <translation>ファイルタブ 1</translation>
+    </message>
+    <message>
+        <source>파일 탭 2</source>
+        <translation>ファイルタブ 2</translation>
+    </message>
+    <message>
+        <source>파일 탭 3</source>
+        <translation>ファイルタブ 3</translation>
+    </message>
+    <message>
+        <source>파일 탭 4</source>
+        <translation>ファイルタブ 4</translation>
+    </message>
+    <message>
+        <source>파일 탭 5</source>
+        <translation>ファイルタブ 5</translation>
+    </message>
+    <message>
+        <source>파일 탭 6</source>
+        <translation>ファイルタブ 6</translation>
+    </message>
+    <message>
+        <source>파일 탭 7</source>
+        <translation>ファイルタブ 7</translation>
+    </message>
+    <message>
+        <source>파일 탭 8</source>
+        <translation>ファイルタブ 8</translation>
+    </message>
+    <message>
+        <source>파일 탭 9</source>
+        <translation>ファイルタブ 9</translation>
+    </message>
+    <message>
         <source>터미널 탭 1</source>
         <translation>ターミナルのタブ 1</translation>
     </message>

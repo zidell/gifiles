@@ -228,7 +228,8 @@ QTreeView#files::branch:has-children:closed { image: url({branchClosed}); }
 QTreeView#files::branch:has-children:open { image: url({branchOpen}); }
 QTreeView#files::branch:has-children:closed:selected:active { image: url({branchClosedSel}); }
 QTreeView#files::branch:has-children:open:selected:active { image: url({branchOpenSel}); }
-QColumnView#files { border: none; background: {bg}; }
+/* A scroll animation hands focus back to the column after its name editor has opened. */
+QColumnView#files { border: none; background: {bg}; widget-animation-duration: 0; }
 QColumnView#files QListView { background: {bg}; border: none; border-right: 1px solid {separator}; padding: 4px 6px; }
 QColumnView#files QListView::item { border: none; border-radius: 7px; padding: 0 4px; }
 QColumnView#files QListView::item:hover { background: {hover}; }

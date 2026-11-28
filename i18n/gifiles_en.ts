@@ -1905,6 +1905,42 @@ Shell scripts work too. Example:
         <translation>Close Terminal Tab</translation>
     </message>
     <message>
+        <source>파일 탭 1</source>
+        <translation>File Tab 1</translation>
+    </message>
+    <message>
+        <source>파일 탭 2</source>
+        <translation>File Tab 2</translation>
+    </message>
+    <message>
+        <source>파일 탭 3</source>
+        <translation>File Tab 3</translation>
+    </message>
+    <message>
+        <source>파일 탭 4</source>
+        <translation>File Tab 4</translation>
+    </message>
+    <message>
+        <source>파일 탭 5</source>
+        <translation>File Tab 5</translation>
+    </message>
+    <message>
+        <source>파일 탭 6</source>
+        <translation>File Tab 6</translation>
+    </message>
+    <message>
+        <source>파일 탭 7</source>
+        <translation>File Tab 7</translation>
+    </message>
+    <message>
+        <source>파일 탭 8</source>
+        <translation>File Tab 8</translation>
+    </message>
+    <message>
+        <source>파일 탭 9</source>
+        <translation>File Tab 9</translation>
+    </message>
+    <message>
         <source>터미널 탭 1</source>
         <translation>Terminal Tab 1</translation>
     </message>

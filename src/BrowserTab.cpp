@@ -1034,8 +1034,11 @@ void BrowserTab::renameSelected()
         return;
     const QModelIndex idx = idxs.first();
     if (m_mode == Columns) {
+        // Programmatic selection can still have a queued column-selection handoff.
+        adoptColumnSelection();
         if (QAbstractItemView *c = columnFor(idx.parent())) {
             c->setCurrentIndex(idx);
+            c->setFocus();
             c->edit(idx);
         }
         return;

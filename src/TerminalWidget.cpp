@@ -951,9 +951,11 @@ bool TerminalWidget::handleShortcut(QKeyEvent *e, bool dryRun)
     if (action("터미널 새 탭", [&] { emit newTabRequested(); })
         || action("터미널 탭 닫기", [&] { emit closeRequested(); }))
         return true;
-    for (int n = 1; n <= 9; ++n)
-        if (action(("터미널 탭 " + QByteArray::number(n)).constData(), [&] { emit tabRequested(n - 1); }))
-            return true;
+    if (const int index = Shortcuts::instance()->terminalTabIndex(e); index >= 0) {
+        if (!dryRun)
+            emit tabRequested(index);
+        return true;
+    }
     // Without a selection, Ctrl+C remains the shell's interrupt on Windows/Linux.
 #ifndef Q_OS_MACOS
     if (!selectedText().isEmpty())

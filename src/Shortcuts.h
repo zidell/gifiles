@@ -38,6 +38,7 @@ public:
     bool isCustom(const QString &id) const;
     QString context(const QString &id) const;
     bool conflicts(const QString &first, const QString &second) const;
+    int terminalTabIndex(const QKeyEvent *event) const;
     bool matches(const QString &id, const QKeyEvent *event) const;
     // Gives `key` to `id` alone and takes it away from any other action; returns those actions' ids.
     QStringList assign(const QString &id, const QKeySequence &key);

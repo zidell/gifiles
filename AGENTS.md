@@ -19,8 +19,8 @@ Discussions and Wiki are off: the README says requests aren't taken (fork under 
 
 ## What the user wants (product principles)
 
-- **"My own Finder"**: macOS Finder is the reference for behavior, naming and shortcuts (⌘1 gallery,
-  ⌘2 list, ⌘3 columns, Space Quick Look, Return rename, ⌘↓ open, …). When unsure how something
+- **"My own Finder"**: macOS Finder is the reference for behavior, naming and shortcuts (Space Quick Look,
+  Return rename, ⌘↓ open, …). When unsure how something
   should behave, do what Finder does — unless a rule below says otherwise.
 - **Cross-platform, native, light**: Qt Widgets, no web view (the user rejected ~100 MB idle web
   runtimes). Keep idle memory low; load heavy parts (media player, PDF, terminal shell) lazily.
@@ -173,7 +173,9 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   types a command, then browses). Tabs opened for the browser never take the keyboard. Switching terminal
   tabs moves the browser to that shell's folder; only the current tab's own cd moves the browser.
   ⌘T/⌘W/⌃Tab act on terminal tabs while the terminal has focus (Ctrl+T/W inside the
-  terminal on Windows/Linux, matching the Mac defaults; users can reassign them). `Pty` closes the master before
+  terminal on Windows/Linux, matching the Mac defaults; users can reassign them). ⌘1–⌘9 (Ctrl on Windows/Linux)
+  select a tab by number in the focused file or terminal pane. Option/Alt with the first three numbers changes
+  the file view mode. `Pty` closes the master before
   waiting for the shell (waiting first hung on a shell with a running program).
 - **Terminal panel:** its header bar always stays at the bottom; folding hides the terminal and
   gives the space to the list (`setTerminalHeight(kTermHeaderHeight)`); dragging the folded edge

@@ -1904,6 +1904,42 @@ command 中的占位符在运行时替换 (每个路径都按 shell 加引号:�
         <translation>关闭终端标签页</translation>
     </message>
     <message>
+        <source>파일 탭 1</source>
+        <translation>文件标签页 1</translation>
+    </message>
+    <message>
+        <source>파일 탭 2</source>
+        <translation>文件标签页 2</translation>
+    </message>
+    <message>
+        <source>파일 탭 3</source>
+        <translation>文件标签页 3</translation>
+    </message>
+    <message>
+        <source>파일 탭 4</source>
+        <translation>文件标签页 4</translation>
+    </message>
+    <message>
+        <source>파일 탭 5</source>
+        <translation>文件标签页 5</translation>
+    </message>
+    <message>
+        <source>파일 탭 6</source>
+        <translation>文件标签页 6</translation>
+    </message>
+    <message>
+        <source>파일 탭 7</source>
+        <translation>文件标签页 7</translation>
+    </message>
+    <message>
+        <source>파일 탭 8</source>
+        <translation>文件标签页 8</translation>
+    </message>
+    <message>
+        <source>파일 탭 9</source>
+        <translation>文件标签页 9</translation>
+    </message>
+    <message>
         <source>터미널 탭 1</source>
         <translation>终端标签页 1</translation>
     </message>
