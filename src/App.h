@@ -46,6 +46,7 @@ signals:
     void showHiddenChanged(bool show);
     void undoChanged();
     void cutChanged();
+    void remoteTrashChanged(const QStringList &trashed, const QStringList &created);
 
 private:
     explicit App(QObject *parent = nullptr);

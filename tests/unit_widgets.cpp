@@ -10,6 +10,7 @@
 #include "App.h"
 #include "BrowserTab.h"
 #include "AccessibleTabs.h"
+#include "FileProxy.h"
 #include "Log.h"
 #include "OpenWith.h"
 #include "Permissions.h"
@@ -188,6 +189,38 @@ class Widgets : public QObject {
     }
 
 private slots:
+    void confirmedRemoteTrashHidesCachedRow()
+    {
+#ifdef Q_OS_UNIX
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString root = QFileInfo(dir.path()).canonicalFilePath();
+        const QString path = QDir(root).filePath(QStringLiteral("cached.txt"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        BrowserTab browser(root, BrowserTab::List, false);
+        auto *proxy = browser.findChild<FileProxy *>();
+        QVERIFY(proxy);
+        const auto folder = proxy->indexForPath(root);
+        QTRY_COMPARE(proxy->rowCount(folder), 1);
+
+        App *app = App::instance();
+        emit app->remoteTrashChanged({path}, {});
+        QCOMPARE(proxy->rowCount(folder), 0);
+        QCOMPARE(proxy->fs()->rowCount(proxy->fs()->index(root)), 1);
+        emit app->remoteTrashChanged({}, {path});
+        QCOMPARE(proxy->rowCount(folder), 1);
+
+        emit app->remoteTrashChanged({path}, {});
+        QVERIFY(file.remove());
+        QTRY_COMPARE(proxy->fs()->rowCount(proxy->fs()->index(root)), 0);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        QTRY_COMPARE(proxy->rowCount(folder), 1);
+#endif
+    }
+
     void mountedRemoteFoldersStayResponsive()
     {
         // Explicit opt-in only: CI and normal tests must never contact a user's server.

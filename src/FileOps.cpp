@@ -212,8 +212,10 @@ bool moveItem(const QString &src, const QString &dst, Ctx &ctx, QString *err)
 bool trashItem(const QString &path, Ctx &ctx, QString *inTrash, QString *err)
 {
     const auto remote = ctx.sshTrash.trash(path, inTrash, err);
-    if (remote == SshTrash::Result::Success)
+    if (remote == SshTrash::Result::Success) {
+        ctx.res.remotelyTrashed << path;
         return true;
+    }
     if (remote == SshTrash::Result::Failed) {
         *err = Gifiles::tr("휴지통으로 옮기지 못했습니다: %1 (%2)").arg(QFileInfo(path).fileName(), *err);
         return false; // recognized SSHFS never falls back to the client's trash

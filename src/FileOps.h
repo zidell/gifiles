@@ -44,6 +44,7 @@ struct OpResult {
     Job::Type type = Job::Copy;
     QString destDir;
     QStringList created; // paths that now exist and should be selected
+    QStringList remotelyTrashed; // server-confirmed removals the client filesystem may still cache
     QStringList errors;
     bool canceled = false;
     UndoRecord record; // what was done (for the undo stack)

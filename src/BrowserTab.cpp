@@ -1,4 +1,5 @@
 #include "BrowserTab.h"
+#include "App.h"
 #include "FileOps.h"
 #include "FileProxy.h"
 #include "ItemDelegate.h"
@@ -316,6 +317,7 @@ BrowserTab::BrowserTab(const QString &path, Mode mode, bool showHidden, QWidget 
     m_fs->setFilter(kBaseFilter | (showHidden ? QDir::Hidden : QDir::Filters()));
     m_fs->setResolveSymlinks(true);
     m_proxy = new FileProxy(m_fs, this);
+    connect(App::instance(), &App::remoteTrashChanged, m_proxy, &FileProxy::reflectRemoteTrash);
     m_proxy->sort(ColName, Qt::AscendingOrder);
 
     m_listDelegate = new ItemDelegate(m_proxy, ItemDelegate::List, this);

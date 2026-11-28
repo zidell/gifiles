@@ -5,6 +5,7 @@
 #include "Util.h"
 
 #include <QMimeData>
+#include <QSet>
 
 FileProxy::FileProxy(QFileSystemModel *fs, QObject *parent) : QSortFilterProxyModel(parent), m_fs(fs)
 {
@@ -13,6 +14,9 @@ FileProxy::FileProxy(QFileSystemModel *fs, QObject *parent) : QSortFilterProxyMo
     setSourceModel(fs);
     setDynamicSortFilter(true);
     setSortCaseSensitivity(Qt::CaseInsensitive);
+    connect(fs, &QAbstractItemModel::rowsRemoved, this, [this] {
+        m_trashedRows.removeIf([](auto it) { return !it.value().isValid(); });
+    });
 }
 
 QString FileProxy::filePath(const QModelIndex &idx) const
@@ -58,8 +62,62 @@ void FileProxy::setSearch(const QString &text)
     refilter([&] { m_search = text; });
 }
 
+QModelIndex FileProxy::cachedDirectory(const QString &path) const
+{
+    // QFileSystemModel::index(path) can stat a missing entry. Walk loaded rows only.
+    QModelIndex parent = m_fs->index(0, 0);
+    if (m_fs->filePath(parent) != QLatin1String("/"))
+        return {};
+    for (const QString &part : path.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+        QModelIndex child;
+        for (int row = 0; row < m_fs->rowCount(parent); ++row) {
+            const auto index = m_fs->index(row, 0, parent);
+            if (m_fs->fileName(index) == part) {
+                child = index;
+                break;
+            }
+        }
+        if (!child.isValid())
+            return {};
+        parent = child;
+    }
+    return parent;
+}
+
+void FileProxy::reflectRemoteTrash(const QStringList &trashed, const QStringList &created)
+{
+    if (trashed.isEmpty() && (created.isEmpty() || m_trashedRows.isEmpty()))
+        return;
+    auto hidden = m_trashedRows;
+    QHash<QString, QSet<QString>> byDirectory;
+    for (const QString &path : trashed) {
+        const QFileInfo item(path);
+        byDirectory[item.absolutePath()].insert(item.fileName());
+    }
+    for (auto it = byDirectory.cbegin(); it != byDirectory.cend(); ++it) {
+        const QModelIndex parent = cachedDirectory(it.key());
+        if (!parent.isValid())
+            continue;
+        for (int row = 0; row < m_fs->rowCount(parent); ++row) {
+            const auto index = m_fs->index(row, 0, parent);
+            if (it.value().contains(m_fs->fileName(index)))
+                hidden.insert(m_fs->filePath(index), index);
+        }
+    }
+    for (const QString &path : created)
+        hidden.remove(path);
+    if (hidden != m_trashedRows)
+        refilter([&] { m_trashedRows.swap(hidden); });
+}
+
 bool FileProxy::filterAcceptsRow(int row, const QModelIndex &sourceParent) const
 {
+    if (!m_trashedRows.isEmpty()) {
+        const auto index = m_fs->index(row, 0, sourceParent);
+        const auto hidden = m_trashedRows.constFind(m_fs->filePath(index));
+        if (hidden != m_trashedRows.cend() && hidden.value() == index)
+            return false;
+    }
     if (m_search.isEmpty() || sourceParent != m_searchRoot)
         return true;
     const QString name = m_fs->fileName(m_fs->index(row, 0, sourceParent));

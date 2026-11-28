@@ -2529,6 +2529,7 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
                               .arg(r.canceled ? QStringLiteral(", canceled") : QString(),
                                    r.errors.isEmpty() ? QString() : QStringLiteral(" | ") + r.errors.join(QStringLiteral(" | "))));
         App *app = App::instance();
+        emit app->remoteTrashChanged(r.remotelyTrashed, r.created);
         switch (r.type) {
         case Job::Undo: // a canceled undo leaves the steps it didn't reach on the undo stack
             app->recordUndone(r.record);

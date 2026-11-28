@@ -2,6 +2,7 @@
 
 #include <QCollator>
 #include <QFileSystemModel>
+#include <QHash>
 #include <QPersistentModelIndex>
 #include <QSortFilterProxyModel>
 #include <QUrl>
@@ -27,6 +28,7 @@ public:
     void setSearchRoot(const QString &path);
     void setSearch(const QString &text);
     QString search() const { return m_search; }
+    void reflectRemoteTrash(const QStringList &trashed, const QStringList &created);
 
     QVariant data(const QModelIndex &index, int role) const override;
     Qt::ItemFlags flags(const QModelIndex &index) const override;
@@ -52,10 +54,12 @@ protected:
 
 private:
     void refilter(const std::function<void()> &change);
+    QModelIndex cachedDirectory(const QString &path) const;
     QString dropTarget(const QModelIndex &parent) const;
 
     QFileSystemModel *m_fs;
     QCollator m_collator;
     QString m_search;
     QPersistentModelIndex m_searchRoot;
+    QHash<QString, QPersistentModelIndex> m_trashedRows;
 };
