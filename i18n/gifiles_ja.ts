@@ -288,10 +288,6 @@ Windows: Gifiles.exe の隣、Linux AppImage: --appimage-extract 後の squashfs
         <translation> · ターミナルで実行</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; 실행 중…</source>
-        <translation>&apos;%1&apos; を実行中…</translation>
-    </message>
-    <message>
         <source>&apos;%1&apos; 실패</source>
         <translation>&apos;%1&apos; に失敗しました</translation>
     </message>
@@ -302,10 +298,6 @@ Windows: Gifiles.exe の隣、Linux AppImage: --appimage-extract 後の squashfs
     <message>
         <source>명령이 오류로 끝났습니다 (종료 코드 %1).</source>
         <translation>コマンドがエラーで終了しました (終了コード %1)。</translation>
-    </message>
-    <message>
-        <source>중단 중… %1</source>
-        <translation>中止中… %1</translation>
     </message>
     <message>
         <source>&apos;%1&apos; 추출 중…</source>
@@ -440,6 +432,14 @@ Windows: Gifiles.exe の隣、Linux AppImage: --appimage-extract 後の squashfs
     <message>
         <source>%1 중단됨</source>
         <translation>%1を中止しました</translation>
+    </message>
+    <message>
+        <source>중단 요청 (Ctrl+C)</source>
+        <translation>中止を要求しました (Ctrl+C)</translation>
+    </message>
+    <message>
+        <source>작업 결과를 받지 못했습니다.</source>
+        <translation>作業結果を取得できませんでした。</translation>
     </message>
     <message>
         <source>일부 항목을 처리하지 못했습니다.</source>
@@ -1296,8 +1296,8 @@ color に &quot;#RRGGBB&quot; の色を書きます。拡張子は大文字小�
         <translation>メニューが開いているときにこの文字を押すとすぐ実行 (A-Z, 0-9)</translation>
     </message>
     <message>
-        <source>터미널 열기</source>
-        <translation>ターミナルを開く</translation>
+        <source>대화형 터미널 사용</source>
+        <translation>対話型ターミナルを使う</translation>
     </message>
     <message>
         <source>단축키(글자):</source>
@@ -1312,8 +1312,8 @@ color に &quot;#RRGGBB&quot; の色を書きます。拡張子は大文字小�
         <translation>{files} 選択した項目のパス · {names} フォルダを基準にした名前 · {dir} そのフォルダ · {prompt} 実行時に1行入力。パスはシェルに合わせて引用符で囲んで渡されます (空白・非ASCII文字・引用符も安全)。</translation>
     </message>
     <message>
-        <source>끄면 터미널 없이 조용히 실행하고, 실패했을 때만 알립니다.</source>
-        <translation>オフにするとターミナルなしで静かに実行し、失敗したときだけ知らせます。</translation>
+        <source>끄면 백그라운드로 실행하고 작업 탭에 출력을 표시합니다.</source>
+        <translation>オフの場合はバックグラウンドで実行し、タスクタブに出力を表示します。</translation>
     </message>
     <message>
         <source>추가</source>
@@ -1391,7 +1391,7 @@ color に &quot;#RRGGBB&quot; の色を書きます。拡張子は大文字小�
   key      메뉴가 열려 있을 때 이 글자 하나를 누르면 바로 실행 (A-Z 또는 0-9, 생략 가능)
   extensions 쉼표로 이은 확장자 (예: &quot;jpg,png&quot;). 기본값 &quot;*&quot;: 모든 항목. 선택한 항목 모두가 맞아야 표시
   terminal true: 기본 터미널을 열고 거기서 실행해 출력을 보여 줌.
-           false: 터미널 없이 조용히 실행하고, 실패하면 오류만 알림 (생략하면 true)
+           false: 백그라운드에서 실행하고 작업 탭에 출력을 표시 (생략하면 true)
   id       기본 명령의 표시 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;). 기본 명령은 고칠 수는 있어도 지울 수 없어서,
            빠져 있으면 기본값으로 다시 생깁니다. 직접 추가하는 명령에는 쓰지 않습니다.
            &quot;ai&quot;에서 claude 대신 codex 등을 쓰려면 그 command를 고치세요.
@@ -1410,7 +1410,7 @@ command 안의 자리표시자는 실행할 때 바뀝니다 (각 경로는 셸�
   key      メニューが開いているときにこの 1 文字を押すとすぐ実行 (A-Z または 0-9、省略可)
   extensions カンマ区切りの拡張子 (例: &quot;jpg,png&quot;)。既定値 &quot;*&quot;: すべての項目。選択した項目すべてが一致すると表示
   terminal true: 既定のターミナルを開いてそこで実行し、出力を表示します。
-           false: ターミナルなしで静かに実行し、失敗したときだけ知らせます (省略時は true)
+           false: バックグラウンドで実行し、タスクタブに出力を表示します (省略時は true)
   id       標準コマンドの印 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;)。標準コマンドは変更できますが削除はできず、
            なくなっていると既定値で戻ります。自分で追加するコマンドには使いません。
            &quot;ai&quot; で claude の代わりに codex などを使うには、その command を変更してください。

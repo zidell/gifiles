@@ -197,7 +197,7 @@ const QList<Item> &items()
                         "  key      메뉴가 열려 있을 때 이 글자 하나를 누르면 바로 실행 (A-Z 또는 0-9, 생략 가능)\n"
                         "  extensions 쉼표로 이은 확장자 (예: \"jpg,png\"). 기본값 \"*\": 모든 항목. 선택한 항목 모두가 맞아야 표시\n"
                         "  terminal true: 기본 터미널을 열고 거기서 실행해 출력을 보여 줌.\n"
-                        "           false: 터미널 없이 조용히 실행하고, 실패하면 오류만 알림 (생략하면 true)\n"
+                        "           false: 백그라운드에서 실행하고 작업 탭에 출력을 표시 (생략하면 true)\n"
                         "  id       기본 명령의 표시 (\"new_folder\", \"zip\", \"ai\"). 기본 명령은 고칠 수는 있어도 지울 수 없어서,\n"
                         "           빠져 있으면 기본값으로 다시 생깁니다. 직접 추가하는 명령에는 쓰지 않습니다.\n"
                         "           \"ai\"에서 claude 대신 codex 등을 쓰려면 그 command를 고치세요.\n"
@@ -277,6 +277,22 @@ QString aiCommandExample(bool codex)
 #endif
 }
 
+QString archiveCommand(bool verbose)
+{
+#ifdef Q_OS_WIN
+    QString script = Gifiles::tr("Set-Location -LiteralPath {dir}; $f = '압축 파일.zip'; $n = 2; while (Test-Path -LiteralPath $f) { $f = \"압축 파일 $n.zip\"; $n++ }; "
+                               "Compress-Archive -LiteralPath {names} -DestinationPath $f");
+    if (verbose)
+        script.replace(QLatin1String("Compress-Archive -LiteralPath"), QLatin1String("Compress-Archive -Verbose -LiteralPath"));
+#else
+    QString script = Gifiles::tr("cd {dir} && f='압축 파일.zip' && n=2 && while [ -e \"$f\" ]; do f=\"압축 파일 $n.zip\"; n=$((n+1)); done && "
+                               "zip -r -y -q \"$f\" {names}");
+    if (verbose)
+        script.replace(QLatin1String("zip -r -y -q "), QLatin1String("zip -r -y -v "));
+#endif
+    return script;
+}
+
 // The built-in "선택한 항목들…" commands. New folder and zip run quietly (the result shows in the
 // list); AI runs in the terminal, where its answer appears.
 QVariantList defaultSelectionCommands()
@@ -287,8 +303,7 @@ QVariantList defaultSelectionCommands()
                 Gifiles::tr("Set-Location -LiteralPath {dir}; $d = '새 폴더'; $n = 2; while (Test-Path -LiteralPath $d) { $d = \"새 폴더 $n\"; $n++ }; "
                                "New-Item -ItemType Directory -Path $d | Out-Null; Move-Item -LiteralPath {names} -Destination $d")),
         command("zip", Gifiles::tr("압축하기"), "Z", false,
-                Gifiles::tr("Set-Location -LiteralPath {dir}; $f = '압축 파일.zip'; $n = 2; while (Test-Path -LiteralPath $f) { $f = \"압축 파일 $n.zip\"; $n++ }; "
-                               "Compress-Archive -LiteralPath {names} -DestinationPath $f")),
+                archiveCommand(true)),
         command("ai", Gifiles::tr("AI로 실행"), "A", true,
                 aiCommandExample(false)),
     };
@@ -298,8 +313,7 @@ QVariantList defaultSelectionCommands()
                 Gifiles::tr("cd {dir} && d='새 폴더' && n=2 && while [ -e \"$d\" ]; do d=\"새 폴더 $n\"; n=$((n+1)); done && "
                                "mkdir -- \"$d\" && mv -n -- {names} \"$d\"/")),
         command("zip", Gifiles::tr("압축하기"), "Z", false,
-                Gifiles::tr("cd {dir} && f='압축 파일.zip' && n=2 && while [ -e \"$f\" ]; do f=\"압축 파일 $n.zip\"; n=$((n+1)); done && "
-                               "zip -r -y -q \"$f\" {names}")),
+                archiveCommand(true)),
         command("ai", Gifiles::tr("AI로 실행"), "A", true,
                 aiCommandExample(false)),
     };
@@ -321,6 +335,8 @@ QVariantList renamedCommandLabels(QVariantList list)
             m.insert(QStringLiteral("label"), Gifiles::tr("새로운 폴더로 옮기기"));
         else if (id == QLatin1String("zip") && archives.contains(label))
             m.insert(QStringLiteral("label"), Gifiles::tr("압축하기"));
+        if (id == QLatin1String("zip") && m.value(QStringLiteral("command")).toString() == archiveCommand(false))
+            m.insert(QStringLiteral("command"), archiveCommand(true));
         row = m;
     }
     return list;
@@ -1300,7 +1316,7 @@ public:
         m_text->setMinimumSize(440, 110);
         m_text->setMaximumHeight(160);
         m_text->setTabChangesFocus(true);
-        m_terminal = new QCheckBox(Gifiles::tr("터미널 열기"), this);
+        m_terminal = new QCheckBox(Gifiles::tr("대화형 터미널 사용"), this);
         m_terminal->setObjectName(QStringLiteral("commandTerminal"));
         m_terminal->setChecked(command.value(QStringLiteral("terminal"), true).toBool());
         form->addRow(Gifiles::tr("이름:"), m_label);
@@ -1336,7 +1352,7 @@ public:
         auto *termBox = new QVBoxLayout;
         termBox->setSpacing(2);
         termBox->addWidget(m_terminal);
-        termBox->addWidget(hint(Gifiles::tr("끄면 터미널 없이 조용히 실행하고, 실패했을 때만 알립니다.")));
+        termBox->addWidget(hint(Gifiles::tr("끄면 백그라운드로 실행하고 작업 탭에 출력을 표시합니다.")));
         form->addRow(QString(), termBox);
         l->addLayout(form);
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);

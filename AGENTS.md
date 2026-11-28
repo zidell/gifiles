@@ -121,11 +121,12 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   built-in ones (with `id`) can be edited but not removed (`withBuiltins` puts a missing one back; the page's
   삭제 is disabled for them). `MainWindow::runSelectionCommand` → `runCommandNow`: `terminal = true` →
   `runInTerminal` (same never-clobber rule), `false` → `runQuietly` (QProcess: login shell `-l -c`;
-  PowerShell `-EncodedCommand` with `$ErrorActionPreference = 'Stop'`). The bottom activity panel
-  shows one row per file job or quiet command, each with its own stop button. Copy/duplicate use a
-  cancelable byte-weighted traversal and stage unpublished output in the destination directory.
-  Quiet commands display an indeterminate bar; cancellation targets their process group on Unix or
-  job object on Windows. Failures open a dialog, and successful commands select the new items they created.
+  PowerShell `-EncodedCommand` with `$ErrorActionPreference = 'Stop'`). Each background command or
+  file job streams to its own read-only terminal tab. These tabs belong to the window and stay accessible
+  when browsing other tabs. Ctrl+C or × requests cancellation (a Unix process group, a Windows job object,
+  or a FileOps cancellation flag). Success closes the tab; failures and cancellations leave their logs.
+  Copy/duplicate show byte-weighted progress and stage unpublished output in the destination directory.
+  Successful commands select the new items they created.
   Placeholders are filled by `TerminalWidget::expandCommand`, every value quoted by `TerminalWidget::quoteWord`
   ($'...' with control characters escaped; PowerShell "..." with backticks, typographic quotes escaped too):
   never paste a path into a command any other way. `{prompt}` asks with `MainWindow::askLine` (a one-line box centered on the window).

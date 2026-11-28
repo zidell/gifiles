@@ -34,10 +34,10 @@ struct Ctx {
             res.canceled = true;
         return res.canceled;
     }
-    void reading(const QString &name)
+    void reading(const QString &path)
     {
         if (currentItem)
-            currentItem->set(name);
+            currentItem->set(path);
     }
     void tick()
     {
@@ -120,7 +120,7 @@ bool copyRecursive(const QString &src, const QString &dst, Ctx &ctx, QString *er
     if (ctx.canceled())
         return false;
     QFileInfo fi(src);
-    ctx.reading(fi.fileName());
+    ctx.reading(src);
     if (fi.isSymLink()) {
         // The link as written: a relative link must stay relative, or the copy points back into the original.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
@@ -324,7 +324,7 @@ void extract(const Job &job, Ctx &ctx)
     for (const QString &archive : job.sources) {
         if (ctx.canceled())
             return;
-        ctx.reading(QFileInfo(archive).fileName());
+        ctx.reading(archive);
         QString result, err;
         const bool ok = extractArchive(archive, QFileInfo(archive).absolutePath(), ctx, &result, &err);
         if (ctx.res.canceled)
@@ -349,7 +349,7 @@ void transfer(const Job &job, Ctx &ctx, bool move)
             return;
         QFileInfo fi(src);
         const QString name = fi.fileName();
-        ctx.reading(name);
+        ctx.reading(src);
         const bool sameDir = QDir::cleanPath(fi.absolutePath()) == QDir::cleanPath(job.destDir);
         if (move && sameDir)
             continue;
@@ -416,7 +416,7 @@ void trash(const Job &job, Ctx &ctx)
     for (const QString &src : job.sources) {
         if (ctx.canceled())
             return;
-        ctx.reading(QFileInfo(src).fileName());
+        ctx.reading(src);
         QString inTrash, err;
         const bool ok = trashItem(src, ctx, &inTrash, &err);
         ctx.tick();
@@ -439,7 +439,7 @@ void replay(const Job &job, Ctx &ctx, bool inverse)
         if (ctx.canceled())
             break;
         Step &s = rec.steps[inverse ? n - 1 - k : k];
-        ctx.reading(QFileInfo(s.to).fileName());
+        ctx.reading(s.to);
         QString err;
         bool ok = true;
         switch (s.kind) {
@@ -529,16 +529,28 @@ QString verb(Job::Type t)
     return {};
 }
 
-void CurrentItem::set(const QString &name)
+void CurrentItem::set(const QString &path)
 {
     QMutexLocker lock(&m_lock);
-    m_name = name;
+    if (m_lastPath != path) {
+        m_lastPath = path;
+        m_name = QFileInfo(path).fileName();
+        m_log.append(QDir::toNativeSeparators(path));
+        if (m_log.size() >= 20000)
+            m_log.remove(0, 10000); // same scrollback limit as the task's display
+    }
 }
 
 QString CurrentItem::name() const
 {
     QMutexLocker lock(&m_lock);
     return m_name;
+}
+
+QStringList CurrentItem::takeLog()
+{
+    QMutexLocker lock(&m_lock);
+    return std::exchange(m_log, {});
 }
 
 QFuture<OpResult> start(const Job &job, std::shared_ptr<CurrentItem> currentItem)

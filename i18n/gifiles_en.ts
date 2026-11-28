@@ -289,10 +289,6 @@ GIFILES_CONFIG_DIR environment variable changes the folder. More details: the in
         <translation> · runs in the terminal</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; 실행 중…</source>
-        <translation>Running &apos;%1&apos;…</translation>
-    </message>
-    <message>
         <source>&apos;%1&apos; 실패</source>
         <translation>&apos;%1&apos; failed</translation>
     </message>
@@ -303,10 +299,6 @@ GIFILES_CONFIG_DIR environment variable changes the folder. More details: the in
     <message>
         <source>명령이 오류로 끝났습니다 (종료 코드 %1).</source>
         <translation>The command ended with an error (exit code %1).</translation>
-    </message>
-    <message>
-        <source>중단 중… %1</source>
-        <translation>Stopping… %1</translation>
     </message>
     <message>
         <source>&apos;%1&apos; 추출 중…</source>
@@ -441,6 +433,14 @@ GIFILES_CONFIG_DIR environment variable changes the folder. More details: the in
     <message>
         <source>%1 중단됨</source>
         <translation>%1 stopped</translation>
+    </message>
+    <message>
+        <source>중단 요청 (Ctrl+C)</source>
+        <translation>Stop requested (Ctrl+C)</translation>
+    </message>
+    <message>
+        <source>작업 결과를 받지 못했습니다.</source>
+        <translation>The task returned no result.</translation>
     </message>
     <message>
         <source>일부 항목을 처리하지 못했습니다.</source>
@@ -1297,8 +1297,8 @@ opened a file, or ran a &quot;Selected Items…&quot; command or a terminal comm
         <translation>Press this letter while the menu is open to run it at once (A-Z, 0-9)</translation>
     </message>
     <message>
-        <source>터미널 열기</source>
-        <translation>Open terminal</translation>
+        <source>대화형 터미널 사용</source>
+        <translation>Use an interactive terminal</translation>
     </message>
     <message>
         <source>단축키(글자):</source>
@@ -1313,8 +1313,8 @@ opened a file, or ran a &quot;Selected Items…&quot; command or a terminal comm
         <translation>{files} paths of the selected items · {names} names relative to the folder · {dir} that folder · {prompt} asks for one line when run. Paths are passed quoted for the shell (safe with spaces, non-ASCII and quotes).</translation>
     </message>
     <message>
-        <source>끄면 터미널 없이 조용히 실행하고, 실패했을 때만 알립니다.</source>
-        <translation>When off, the command runs quietly without a terminal, and you are told only if it fails.</translation>
+        <source>끄면 백그라운드로 실행하고 작업 탭에 출력을 표시합니다.</source>
+        <translation>When off, runs in the background and shows its output in a task tab.</translation>
     </message>
     <message>
         <source>추가</source>
@@ -1392,7 +1392,7 @@ opened a file, or ran a &quot;Selected Items…&quot; command or a terminal comm
   key      메뉴가 열려 있을 때 이 글자 하나를 누르면 바로 실행 (A-Z 또는 0-9, 생략 가능)
   extensions 쉼표로 이은 확장자 (예: &quot;jpg,png&quot;). 기본값 &quot;*&quot;: 모든 항목. 선택한 항목 모두가 맞아야 표시
   terminal true: 기본 터미널을 열고 거기서 실행해 출력을 보여 줌.
-           false: 터미널 없이 조용히 실행하고, 실패하면 오류만 알림 (생략하면 true)
+           false: 백그라운드에서 실행하고 작업 탭에 출력을 표시 (생략하면 true)
   id       기본 명령의 표시 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;). 기본 명령은 고칠 수는 있어도 지울 수 없어서,
            빠져 있으면 기본값으로 다시 생깁니다. 직접 추가하는 명령에는 쓰지 않습니다.
            &quot;ai&quot;에서 claude 대신 codex 등을 쓰려면 그 command를 고치세요.
@@ -1411,7 +1411,7 @@ One item is one line of { }, with these keys:
   key      press this one letter while the menu is open to run it at once (A-Z or 0-9, optional)
   extensions Comma-separated extensions (e.g. &quot;jpg,png&quot;). Default &quot;*&quot;: all items. Every selected item must match
   terminal true: open the default terminal and run it there, showing the output.
-           false: run quietly without a terminal and report only errors (default true)
+           false: run in the background and show output in a task tab (default true)
   id       marks a built-in command (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;). Built-in commands can be changed but not removed;
            one that is missing comes back with its default. Don&apos;t use it for your own commands.
            To use codex etc. instead of claude in &quot;ai&quot;, change its command.

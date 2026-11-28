@@ -13,7 +13,6 @@ class QAction;
 class QActionGroup;
 class QLabel;
 class QLineEdit;
-class QScrollArea;
 class QSlider;
 class QSplitter;
 class QStackedWidget;
@@ -22,8 +21,7 @@ class QTabWidget;
 class QMenu;
 class QTimer;
 class QToolButton;
-class QVBoxLayout;
-class ActivityRow;
+class TaskTerminal;
 class PathBar;
 class PreviewWidget;
 class QuickLookWindow;
@@ -68,9 +66,8 @@ private:
     void refreshIcons();
     void updateToolbarInset();
     void showMessage(const QString &text, int ms);
-    ActivityRow *addActivity(const QString &verb, const QString &item, std::function<void()> cancel);
-    void removeActivity(ActivityRow *row);
-    void resizeActivities();
+    TaskTerminal *addTask(const QString &title, const QStringList &details, std::function<void()> cancel);
+    void closeTask(TaskTerminal *task);
     QAction *act(const QString &text, void (MainWindow::*slot)());
     QAction *act(const QString &text, std::function<void()> fn);
 
@@ -114,13 +111,17 @@ private:
     // keepHeight: unfolding by dragging the edge, the panel keeps the dragged height.
     // takeFocus: unfolding gives the terminal the keyboard, folding gives it to the list.
     // runStartup: a first shell started here runs terminal.startup_command (not for restored or explicit runs).
-    void setTerminalVisible(bool visible, bool keepHeight = false, bool takeFocus = true, bool runStartup = true);
+    void setTerminalVisible(bool visible, bool keepHeight = false, bool takeFocus = true, bool runStartup = true, bool remember = true);
     bool openExternalTerminal(const QString &command = {});
     void setTerminalExpanded(bool expanded);
     QString debugState() const; // one line for the debug log: folder, view, selection, focus
     // Terminal tabs (Chrome-like, in the panel's bar) belong to a browser tab (BrowserTab::terminals());
     // the panel shows the current browser tab's. term() is its current one, or none yet.
     TerminalWidget *term() const;
+    QWidget *terminalPage() const;
+    QWidget *terminalTabPage(int index) const;
+    void selectTerminalPage(QWidget *page);
+    void rebuildTerminalTabs();
     TerminalWidget *addTerminal(BrowserTab *owner, const QString &cwd, bool runStartup = true);
     void connectTerminal(BrowserTab *owner, TerminalWidget *t);
     void closeTerminal(BrowserTab *owner, TerminalWidget *t);
@@ -158,7 +159,9 @@ private:
     QSplitter *m_vsplit = nullptr;       // file views above, terminal below
     QWidget *m_termPanel = nullptr;
     QStackedWidget *m_termStacks = nullptr; // each browser tab's terminals() stack; the current tab's is shown
-    QTabBar *m_termTabs = nullptr;          // mirrors the current browser tab's stack, same order
+    QTabBar *m_termTabs = nullptr;
+    QList<TaskTerminal *> m_tasks;        // tasks of this window, available across its browser tabs
+    bool m_taskPanelOpened = false;        // the task opened a folded panel without changing the browser tab's preference
     QLabel *m_termTitle = nullptr; // "터미널" until the first shell starts
     QWidget *m_termHeader = nullptr;
     QToolButton *m_termToggle = nullptr;
@@ -179,8 +182,6 @@ private:
     QLineEdit *m_search;
     QLabel *m_statusLabel;
     QString m_statusMessage;
-    QScrollArea *m_activityPanel;
-    QVBoxLayout *m_activities;
     QSlider *m_iconSlider;
     QuickLookWindow *m_quickLook = nullptr;
     QPointer<QWidget> m_quickLookTarget;

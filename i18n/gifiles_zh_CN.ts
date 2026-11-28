@@ -288,10 +288,6 @@ Windows: Gifiles.exe 旁边，Linux AppImage: --appimage-extract 后的 squashfs
         <translation> · 在终端中运行</translation>
     </message>
     <message>
-        <source>&apos;%1&apos; 실행 중…</source>
-        <translation>正在运行“%1”…</translation>
-    </message>
-    <message>
         <source>&apos;%1&apos; 실패</source>
         <translation>“%1”失败</translation>
     </message>
@@ -302,10 +298,6 @@ Windows: Gifiles.exe 旁边，Linux AppImage: --appimage-extract 后的 squashfs
     <message>
         <source>명령이 오류로 끝났습니다 (종료 코드 %1).</source>
         <translation>命令以错误结束 (退出代码 %1)。</translation>
-    </message>
-    <message>
-        <source>중단 중… %1</source>
-        <translation>正在停止… %1</translation>
     </message>
     <message>
         <source>&apos;%1&apos; 추출 중…</source>
@@ -440,6 +432,14 @@ Windows: Gifiles.exe 旁边，Linux AppImage: --appimage-extract 后的 squashfs
     <message>
         <source>%1 중단됨</source>
         <translation>%1已停止</translation>
+    </message>
+    <message>
+        <source>중단 요청 (Ctrl+C)</source>
+        <translation>已请求停止 (Ctrl+C)</translation>
+    </message>
+    <message>
+        <source>작업 결과를 받지 못했습니다.</source>
+        <translation>未收到任务结果。</translation>
     </message>
     <message>
         <source>일부 항목을 처리하지 못했습니다.</source>
@@ -1296,8 +1296,8 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
         <translation>菜单打开时按下这个字母即可立即运行 (A-Z, 0-9)</translation>
     </message>
     <message>
-        <source>터미널 열기</source>
-        <translation>打开终端</translation>
+        <source>대화형 터미널 사용</source>
+        <translation>使用交互式终端</translation>
     </message>
     <message>
         <source>단축키(글자):</source>
@@ -1312,8 +1312,8 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
         <translation>{files} 所选项目的路径 · {names} 相对于文件夹的名称 · {dir} 该文件夹 · {prompt} 运行时输入一行文字。路径会按 shell 加引号传递（空格·中文·引号均安全）。</translation>
     </message>
     <message>
-        <source>끄면 터미널 없이 조용히 실행하고, 실패했을 때만 알립니다.</source>
-        <translation>关闭后不打开终端静默运行,仅在失败时提示。</translation>
+        <source>끄면 백그라운드로 실행하고 작업 탭에 출력을 표시합니다.</source>
+        <translation>关闭时在后台运行，并在任务标签页显示输出。</translation>
     </message>
     <message>
         <source>추가</source>
@@ -1391,7 +1391,7 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
   key      메뉴가 열려 있을 때 이 글자 하나를 누르면 바로 실행 (A-Z 또는 0-9, 생략 가능)
   extensions 쉼표로 이은 확장자 (예: &quot;jpg,png&quot;). 기본값 &quot;*&quot;: 모든 항목. 선택한 항목 모두가 맞아야 표시
   terminal true: 기본 터미널을 열고 거기서 실행해 출력을 보여 줌.
-           false: 터미널 없이 조용히 실행하고, 실패하면 오류만 알림 (생략하면 true)
+           false: 백그라운드에서 실행하고 작업 탭에 출력을 표시 (생략하면 true)
   id       기본 명령의 표시 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;). 기본 명령은 고칠 수는 있어도 지울 수 없어서,
            빠져 있으면 기본값으로 다시 생깁니다. 직접 추가하는 명령에는 쓰지 않습니다.
            &quot;ai&quot;에서 claude 대신 codex 등을 쓰려면 그 command를 고치세요.
@@ -1410,7 +1410,7 @@ command 안의 자리표시자는 실행할 때 바뀝니다 (각 경로는 셸�
   key      菜单打开时按下这个字母即可立即运行 (A-Z 或 0-9,可省略)
   extensions 以逗号分隔的扩展名 (如 &quot;jpg,png&quot;)。默认 &quot;*&quot;: 所有项目。所有选中项目都匹配时才显示
   terminal true: 打开默认终端并在其中运行,显示输出。
-           false: 不打开终端静默运行,仅在失败时提示 (省略时为 true)
+           false: 在后台运行，在任务标签页显示输出 (省略时为 true)
   id       内置命令的标记 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;)。内置命令可以修改但不能删除,
            缺少时会以默认值恢复。自己添加的命令不要使用。
            要在 &quot;ai&quot; 中用 codex 等代替 claude,请修改它的 command。

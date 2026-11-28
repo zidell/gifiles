@@ -55,12 +55,15 @@ namespace FileOps {
 // Read independently of the percentage, which may stay the same across several files.
 class CurrentItem {
 public:
-    void set(const QString &name);
+    void set(const QString &path);
     QString name() const;
+    QStringList takeLog();
 
 private:
     mutable QMutex m_lock;
     QString m_name;
+    QString m_lastPath;
+    QStringList m_log;
 };
 
 // Copy and duplicate report byte-weighted progress; other jobs report completed items.

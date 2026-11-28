@@ -57,7 +57,6 @@
 #include <QTreeView>
 #include <QPainter>
 #include <QProcess>
-#include <QProgressBar>
 #include <QScreen>
 #include <QSysInfo>
 #include <QStyleOptionMenuItem>
@@ -349,8 +348,12 @@ private slots:
         const int shown = tabs->currentIndex();
         for (int i = 0; i < tabs->count(); ++i) {
             tabs->setCurrentIndex(i);
-            while (bar && bar->count() > 0)
-                emit bar->tabCloseRequested(bar->currentIndex());
+            const auto closeTerminalTabs = [bar] {
+                if (bar && bar->count() > 0)
+                    emit bar->tabCloseRequested(bar->currentIndex());
+                return !bar || bar->count() == 0;
+            };
+            QTRY_VERIFY(closeTerminalTabs());
         }
         tabs->setCurrentIndex(shown);
         QTRY_VERIFY(m_win->findChildren<TerminalWidget *>().isEmpty());
@@ -3673,119 +3676,121 @@ private slots:
         QTest::keyClick(panel->queryEdit(), Qt::Key_Escape);
     }
 
-    void quietCommandStatusSurvivesSelectionChange()
+    void taskTerminalStreamsOutputAndClosesOnSuccess()
     {
-        QVERIFY(QDir().mkpath(p("quiet-status")));
-        const QString dir = p("quiet-status");
+        QVERIFY(QDir().mkpath(p("task-log")));
+        const QString dir = p("task-log");
         const QString gate = dir + QStringLiteral("/wait");
-        write("quiet-status/wait", "");
-        write("quiet-status/input", "");
+        write("task-log/wait", "");
+        write("task-log/input", "");
         const auto cleanup = qScopeGuard([this, dir, gate] {
             QFile::remove(gate);
             tab()->navigate(m_tmp.path());
             QDir(dir).removeRecursively();
         });
         tab()->navigate(dir);
-        auto *panel = m_win->findChild<QWidget *>(QStringLiteral("activityPanel"));
-        auto *strip = m_win->findChild<QWidget *>(QStringLiteral("statusStrip"));
-        QVERIFY(panel && strip);
-        auto *status = strip->findChild<QLabel *>(QStringLiteral("secondary"));
-        QVERIFY(status);
-        const QString name = QStringLiteral("진행 표시 검사");
-        const QVariantMap command{{QStringLiteral("label"), name}, {QStringLiteral("terminal"), false},
+        tab()->focusView();
+        auto *termTabs = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
+        const int previousTabs = termTabs->count();
+        const QVariantMap command{{QStringLiteral("label"), QStringLiteral("진행 표시 검사")}, {QStringLiteral("terminal"), false},
 #ifdef Q_OS_WIN
-                                  {QStringLiteral("command"), QStringLiteral("for ($i = 0; $i -lt 200 -and (Test-Path -LiteralPath wait); $i++) { Start-Sleep -Milliseconds 100 }; Write-Output done")}};
+                                   {QStringLiteral("command"), QStringLiteral("Write-Output 'first line'; for ($i = 0; $i -lt 200 -and (Test-Path -LiteralPath wait); $i++) { Start-Sleep -Milliseconds 100 }")}};
 #else
-                                  {QStringLiteral("command"), QStringLiteral("i=0; while [ -e wait ] && [ \"$i\" -lt 200 ]; do sleep 0.1; i=$((i+1)); done")}};
+                                   {QStringLiteral("command"), QStringLiteral("printf 'first line\n'; i=0; while [ -e wait ] && [ \"$i\" -lt 200 ]; do sleep 0.1; i=$((i+1)); done")}};
 #endif
         m_win->runSelectionCommand(command, {dir + QStringLiteral("/input")});
-        QTRY_VERIFY(panel->isVisible());
-        auto *progress = panel->findChild<QProgressBar *>();
-        auto *elapsed = panel->findChild<QLabel *>(QStringLiteral("jobElapsed"));
-        auto *title = panel->findChild<QLabel *>(QStringLiteral("activityTitle"));
-        QVERIFY(progress && elapsed && title);
-        QCOMPARE(progress->minimum(), 0);
-        QCOMPARE(progress->maximum(), 0);
-        QVERIFY(elapsed->isVisible());
+        QPointer<QPlainTextEdit> task = m_win->findChild<QPlainTextEdit *>(QStringLiteral("taskTerminal"));
+        QVERIFY(task);
+        QTRY_VERIFY(task->isVisible());
+        QTRY_VERIFY(task->toPlainText().contains(QStringLiteral("first line")));
+        QVERIFY(focus() != task);
+        QCOMPARE(termTabs->count(), previousTabs + 1);
         tab()->selectPaths({dir + QStringLiteral("/input")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 1);
-        QCOMPARE(title->text(), QStringLiteral("'%1' 실행 중…").arg(name));
-        shot(QStringLiteral("quiet-command-running"), panel);
+        shot(QStringLiteral("task-terminal-running"));
         QVERIFY(QFile::remove(gate));
-        QTRY_VERIFY_WITH_TIMEOUT(!panel->isVisible(), 20000);
-        QCOMPARE(status->text(), QStringLiteral("'%1' 완료").arg(name));
+        QTRY_VERIFY_WITH_TIMEOUT(!task, 20000);
+        QCOMPARE(termTabs->count(), previousTabs);
     }
 
-    void quietCommandCanBeStopped()
+    void taskTerminalCtrlCStopsTheProcess()
     {
-        QVERIFY(QDir().mkpath(p("quiet-stop")));
-        write("quiet-stop/input", "");
+        QVERIFY(QDir().mkpath(p("task-stop")));
+        write("task-stop/input", "");
         const auto cleanup = qScopeGuard([this] {
             tab()->navigate(m_tmp.path());
-            QDir(p("quiet-stop")).removeRecursively();
+            QDir(p("task-stop")).removeRecursively();
         });
-        tab()->navigate(p("quiet-stop"));
+        tab()->navigate(p("task-stop"));
         const QVariantMap command{{QStringLiteral("label"), QStringLiteral("중단 검사")}, {QStringLiteral("terminal"), false},
 #ifdef Q_OS_WIN
-                                  {QStringLiteral("command"), QStringLiteral("New-Item started | Out-Null; Start-Sleep -Seconds 3; New-Item done | Out-Null")}};
+                                   {QStringLiteral("command"), QStringLiteral("Write-Output started; Start-Sleep -Seconds 3; New-Item done | Out-Null")}};
 #else
-                                  {QStringLiteral("command"), QStringLiteral("sh -c 'touch started; sleep 3; touch done' & wait")}};
+                                   {QStringLiteral("command"), QStringLiteral("sh -c 'echo started; sleep 3; touch done' & wait")}};
 #endif
-        m_win->runSelectionCommand(command, {p("quiet-stop/input")});
-        auto *panel = m_win->findChild<QWidget *>(QStringLiteral("activityPanel"));
-        QVERIFY(panel);
-        QTRY_VERIFY(QFileInfo::exists(p("quiet-stop/started")));
-        QToolButton *stop = nullptr;
-        for (auto *button : panel->findChildren<QToolButton *>())
-            if (button->property("activityCancel").toBool())
-                stop = button;
-        QVERIFY(stop && stop->isVisible());
-        stop->click();
-        QTRY_VERIFY_WITH_TIMEOUT(panel->isHidden(), 2000);
+        m_win->runSelectionCommand(command, {p("task-stop/input")});
+        QPointer<QPlainTextEdit> task = m_win->findChild<QPlainTextEdit *>(QStringLiteral("taskTerminal"));
+        QVERIFY(task);
+        QTRY_VERIFY(task->toPlainText().contains(QStringLiteral("started")));
+        task->setFocus();
+#ifdef Q_OS_MACOS
+        constexpr auto control = Qt::MetaModifier;
+#else
+        constexpr auto control = Qt::ControlModifier;
+#endif
+        QTest::keyClick(task, Qt::Key_C, control);
+        QTRY_VERIFY_WITH_TIMEOUT(task->toPlainText().contains(QStringLiteral("중단 검사 중단됨")), 2000);
         QTest::qWait(3000);
-        QVERIFY(!QFileInfo::exists(p("quiet-stop/done")));
+        QVERIFY(!QFileInfo::exists(p("task-stop/done")));
+        auto *tabs = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
+        emit tabs->tabCloseRequested(tabs->currentIndex());
+        QTRY_VERIFY(!task);
     }
 
-    // A "선택한 항목들…" command run quietly (terminal = false) that fails says so, with what it printed;
-    // one that can't even start (a shell that doesn't exist) too. Nothing is selected then.
-    void quietCommandFailureIsReported()
+    void taskTerminalKeepsFailures()
     {
-        QVariantMap failing{{QStringLiteral("label"), QStringLiteral("실패하는 명령")}, {QStringLiteral("terminal"), false},
+        const QVariantMap failing{{QStringLiteral("label"), QStringLiteral("실패하는 명령")}, {QStringLiteral("terminal"), false},
 #ifdef Q_OS_WIN
-                            {QStringLiteral("command"), QStringLiteral("Write-Output 'went wrong'; exit 3")}};
+                                   {QStringLiteral("command"), QStringLiteral("Write-Output 'went wrong'; exit 3")}};
 #else
-                            {QStringLiteral("command"), QStringLiteral("echo went wrong; exit 3")}};
+                                   {QStringLiteral("command"), QStringLiteral("echo went wrong; exit 3")}};
 #endif
-        tab()->selectPaths({p("README.md")});
-        QTRY_COMPARE(tab()->selectedPaths().size(), 1);
-        QPointer<QMessageBox> box;
-        auto shown = [&] {
-            for (QWidget *w : QApplication::topLevelWidgets())
-                if (auto *b = qobject_cast<QMessageBox *>(w); b && b->isVisible())
-                    return QPointer<QMessageBox>(b);
-            for (QMessageBox *b : m_win->findChildren<QMessageBox *>())
-                if (b->isVisible())
-                    return QPointer<QMessageBox>(b);
-            return QPointer<QMessageBox>();
-        };
-        m_win->runSelectionCommand(failing, tab()->selectedPaths());
-        QTRY_VERIFY_WITH_TIMEOUT((box = shown()), 20000);
-        QVERIFY2(box->text().contains(QStringLiteral("3")), qPrintable(box->text()));
-        QVERIFY(m_win->findChild<QWidget *>(QStringLiteral("activityPanel"))->isHidden());
-        QVERIFY(box->informativeText().contains(QStringLiteral("went wrong")));
-        QCOMPARE(box->detailedText(), TerminalWidget::expandCommand(failing.value(QStringLiteral("command")).toString(), tab()->selectedPaths(), QString(), tab()->path()));
-        box->close();
-        QTRY_VERIFY(!box);
+        auto *tabs = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
+        m_win->runSelectionCommand(failing, {p("README.md")});
+        QPointer<QPlainTextEdit> task = m_win->findChild<QPlainTextEdit *>(QStringLiteral("taskTerminal"));
+        QVERIFY(task);
+        QTRY_VERIFY_WITH_TIMEOUT(task->toPlainText().contains(QStringLiteral("종료 코드 3")), 20000);
+        QVERIFY(task->toPlainText().contains(QStringLiteral("went wrong")));
+        emit tabs->tabCloseRequested(tabs->currentIndex());
+        QTRY_VERIFY(!task);
 #ifndef Q_OS_WIN
         Settings::instance()->setValue(Settings::TermShell, QStringLiteral("/no/such/shell"));
         const auto restore = qScopeGuard([] { Settings::instance()->setValue(Settings::TermShell, QString()); });
-        m_win->runSelectionCommand(failing, tab()->selectedPaths());
-        QTRY_VERIFY_WITH_TIMEOUT((box = shown()), 20000);
-        QVERIFY2(box->text().contains(QStringLiteral("/no/such/shell")), qPrintable(box->text()));
-        QVERIFY(m_win->findChild<QWidget *>(QStringLiteral("activityPanel"))->isHidden());
-        box->close();
-        QTRY_VERIFY(!box);
+        m_win->runSelectionCommand(failing, {p("README.md")});
+        task = m_win->findChild<QPlainTextEdit *>(QStringLiteral("taskTerminal"));
+        QVERIFY(task);
+        QTRY_VERIFY_WITH_TIMEOUT(task->toPlainText().contains(QStringLiteral("/no/such/shell")), 20000);
+        emit tabs->tabCloseRequested(tabs->currentIndex());
+        QTRY_VERIFY(!task);
 #endif
+    }
+
+    void closingWindowWithRunningTask()
+    {
+        QPointer<MainWindow> window = App::instance()->newWindow({m_tmp.path()});
+        QVERIFY(window);
+        const QVariantMap command{{QStringLiteral("label"), QStringLiteral("종료 검사")}, {QStringLiteral("terminal"), false},
+#ifdef Q_OS_WIN
+                                   {QStringLiteral("command"), QStringLiteral("Write-Output 'ready'; Start-Sleep -Seconds 10")}};
+#else
+                                   {QStringLiteral("command"), QStringLiteral("echo ready; sleep 10")}};
+#endif
+        window->runSelectionCommand(command, {p("README.md")});
+        auto *task = window->findChild<QPlainTextEdit *>(QStringLiteral("taskTerminal"));
+        QVERIFY(task);
+        QTRY_VERIFY(task->toPlainText().contains(QStringLiteral("ready")));
+        window->close();
+        QTRY_VERIFY(!window);
         m_win->activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(m_win));
     }
@@ -3838,7 +3843,7 @@ private slots:
         QTRY_COMPARE(QGuiApplication::queryKeyboardModifiers(), Qt::NoModifier);
     }
 
-    // Each operation has its own stop button and its own progress row.
+    // Closing one running copy tab cancels that copy and retains its log.
     void cancelStopsOnlyItsOwnJob()
     {
         const auto restore = qScopeGuard([this] {
@@ -3853,15 +3858,8 @@ private slots:
         tab()->navigate(p("jobs"));
         tab()->setMode(BrowserTab::List, true);
         QTRY_COMPARE(tab()->itemCount(), 3);
-        auto *panel = m_win->findChild<QWidget *>(QStringLiteral("activityPanel"));
-        QVERIFY(panel && panel->isHidden());
-        const auto stops = [panel] {
-            QList<QToolButton *> buttons;
-            for (auto *button : panel->findChildren<QToolButton *>())
-                if (button->isVisible() && button->property("activityCancel").toBool())
-                    buttons.append(button);
-            return buttons;
-        };
+        auto *tabs = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
+        const int previousTabs = tabs->count();
         tab()->selectPaths({p("jobs/big")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 1);
         tab()->focusView();
@@ -3872,17 +3870,17 @@ private slots:
             tab()->focusView();
             key(Qt::Key_V, Qt::ControlModifier);
         }
-        QTRY_COMPARE(stops().size(), 2);
-        const auto buttons = stops();
-        auto *elapsed = panel->findChild<QLabel *>(QStringLiteral("jobElapsed"));
-        QVERIFY(elapsed && elapsed->isVisible());
-        QVERIFY(elapsed->text().startsWith(QStringLiteral("경과 ")));
-        buttons.first()->click();
-        QVERIFY(!buttons.first()->isEnabled());
-        QVERIFY(buttons.last()->isEnabled());
-        QTRY_VERIFY_WITH_TIMEOUT(!panel->isVisible(), 20000);
+        QTRY_COMPARE(tabs->count(), previousTabs + 2);
+        const int first = previousTabs;
+        QPointer<QPlainTextEdit> canceled = qobject_cast<QPlainTextEdit *>(tabs->tabData(first).value<QWidget *>());
+        QVERIFY(canceled);
+        emit tabs->tabCloseRequested(first);
+        QTRY_VERIFY_WITH_TIMEOUT(canceled->toPlainText().contains(QStringLiteral("복사 중단됨")), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->count(), previousTabs + 1, 20000);
         QVERIFY(!QDir(p("jobs/one/big")).exists());
         QCOMPARE(QDir(p("jobs/two/big")).entryList(QDir::Files).size(), 4000);
+        emit tabs->tabCloseRequested(first);
+        QTRY_VERIFY(!canceled);
         QCOMPARE(QDir(p("jobs/big")).entryList(QDir::Files).size(), 4000); // the source is whole
     }
 
