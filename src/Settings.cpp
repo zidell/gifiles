@@ -196,7 +196,7 @@ const QList<Item> &items()
                         "  command  실행할 셸 명령 (필수). macOS·Linux는 터미널의 셸(zsh/bash), Windows는 PowerShell 문법\n"
                         "  key      메뉴가 열려 있을 때 이 글자 하나를 누르면 바로 실행 (A-Z 또는 0-9, 생략 가능)\n"
                         "  extensions 쉼표로 이은 확장자 (예: \"jpg,png\"). 기본값 \"*\": 모든 항목. 선택한 항목 모두가 맞아야 표시\n"
-                        "  terminal true: 기본 터미널을 열고 거기서 실행해 출력을 보여 줌.\n"
+                        "  terminal true: Gifiles의 대화형 작업 탭에서 실행. 성공하면 탭을 닫음.\n"
                         "           false: 백그라운드에서 실행하고 작업 탭에 출력을 표시 (생략하면 true)\n"
                         "  id       기본 명령의 표시 (\"new_folder\", \"zip\", \"ai\"). 기본 명령은 고칠 수는 있어도 지울 수 없어서,\n"
                         "           빠져 있으면 기본값으로 다시 생깁니다. 직접 추가하는 명령에는 쓰지 않습니다.\n"
@@ -293,8 +293,7 @@ QString archiveCommand(bool verbose)
     return script;
 }
 
-// The built-in "선택한 항목들…" commands. New folder and zip run quietly (the result shows in the
-// list); AI runs in the terminal, where its answer appears.
+// The built-in "선택한 항목들…" commands. Zip and AI use an interactive task terminal.
 QVariantList defaultSelectionCommands()
 {
 #ifdef Q_OS_WIN
@@ -302,7 +301,7 @@ QVariantList defaultSelectionCommands()
         command("new_folder", Gifiles::tr("새로운 폴더로 옮기기"), "N", false,
                 Gifiles::tr("Set-Location -LiteralPath {dir}; $d = '새 폴더'; $n = 2; while (Test-Path -LiteralPath $d) { $d = \"새 폴더 $n\"; $n++ }; "
                                "New-Item -ItemType Directory -Path $d | Out-Null; Move-Item -LiteralPath {names} -Destination $d")),
-        command("zip", Gifiles::tr("압축하기"), "Z", false,
+        command("zip", Gifiles::tr("압축하기"), "Z", true,
                 archiveCommand(true)),
         command("ai", Gifiles::tr("AI로 실행"), "A", true,
                 aiCommandExample(false)),
@@ -312,7 +311,7 @@ QVariantList defaultSelectionCommands()
         command("new_folder", Gifiles::tr("새로운 폴더로 옮기기"), "N", false,
                 Gifiles::tr("cd {dir} && d='새 폴더' && n=2 && while [ -e \"$d\" ]; do d=\"새 폴더 $n\"; n=$((n+1)); done && "
                                "mkdir -- \"$d\" && mv -n -- {names} \"$d\"/")),
-        command("zip", Gifiles::tr("압축하기"), "Z", false,
+        command("zip", Gifiles::tr("압축하기"), "Z", true,
                 archiveCommand(true)),
         command("ai", Gifiles::tr("AI로 실행"), "A", true,
                 aiCommandExample(false)),

@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QProcessEnvironment>
 #include <QSocketNotifier>
+#include <QTimer>
 
 #include <cerrno>
 #include <csignal>
@@ -129,11 +130,12 @@ bool Pty::start(const QString &program, const QStringList &args, const QString &
                 break;
             // EOF or EIO: the shell has exited.
             d->readNotifier->setEnabled(false);
+            d->writeNotifier->setEnabled(false);
+            ::close(d->master);
+            d->master = -1;
             if (!out.isEmpty())
                 emit dataReceived(out);
-            reap(d->pid);
-            d->pid = -1;
-            emit finished();
+            collectExitStatus();
             return;
         }
         if (!out.isEmpty())
@@ -143,6 +145,19 @@ bool Pty::start(const QString &program, const QStringList &args, const QString &
     d->writeNotifier->setEnabled(false);
     connect(d->writeNotifier, &QSocketNotifier::activated, this, [this] { write({}); });
     return true;
+}
+
+void Pty::collectExitStatus()
+{
+    int status = 0;
+    const pid_t waited = ::waitpid(d->pid, &status, WNOHANG);
+    if (waited == 0 || (waited < 0 && errno == EINTR)) {
+        QTimer::singleShot(20, this, &Pty::collectExitStatus);
+        return;
+    }
+    d->pid = -1;
+    const int code = waited < 0 ? -1 : WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    emit finished(code);
 }
 
 bool Pty::isRunning() const

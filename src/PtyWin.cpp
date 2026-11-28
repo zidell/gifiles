@@ -27,15 +27,16 @@ Pty::Pty(QObject *parent) : QObject(parent), d(std::make_unique<Impl>()) {}
 Pty::~Pty()
 {
     d->running = false;
-    if (d->pi.hProcess) {
+    if (d->pi.hProcess)
         TerminateProcess(d->pi.hProcess, 0);
-        CloseHandle(d->pi.hProcess);
-        CloseHandle(d->pi.hThread);
-    }
     if (d->console)
         ClosePseudoConsole(d->console); // also ends the reader's ReadFile
     if (d->reader.joinable())
         d->reader.join();
+    if (d->pi.hProcess) {
+        CloseHandle(d->pi.hProcess);
+        CloseHandle(d->pi.hThread);
+    }
     if (d->input != INVALID_HANDLE_VALUE)
         CloseHandle(d->input);
     if (d->output != INVALID_HANDLE_VALUE)
@@ -127,11 +128,12 @@ bool Pty::start(const QString &program, const QStringList &args, const QString &
             QByteArray chunk(buf, int(n));
             QMetaObject::invokeMethod(self, [self, chunk] { if (self) emit self->dataReceived(chunk); }, Qt::QueuedConnection);
         }
-        Q_UNUSED(proc);
-        QMetaObject::invokeMethod(self, [self] {
+        DWORD code = STILL_ACTIVE;
+        GetExitCodeProcess(proc, &code);
+        QMetaObject::invokeMethod(self, [self, code] {
             if (self) {
                 self->d->running = false;
-                emit self->finished();
+                emit self->finished(code == STILL_ACTIVE ? -1 : int(code));
             }
         }, Qt::QueuedConnection);
     });

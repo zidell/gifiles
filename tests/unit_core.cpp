@@ -893,6 +893,7 @@ private slots:
         QVERIFY(!s->contains(Settings::IconSize));
         QCOMPARE(s->value(Settings::FileColors).toList(), Settings::defaultFileColors());
         QCOMPARE(s->selectionCommand(QStringLiteral("zip")).value(QStringLiteral("key")).toString(), QStringLiteral("Z"));
+        QVERIFY(s->selectionCommand(QStringLiteral("zip")).value(QStringLiteral("terminal")).toBool());
         QVERIFY(s->selectionCommand(QStringLiteral("nope")).isEmpty());
     }
 
@@ -1139,6 +1140,7 @@ private slots:
                                      {QStringLiteral("terminal"), true}};
             QVariantMap archive = folder;
             archive.insert(QStringLiteral("id"), QStringLiteral("zip"));
+            archive.insert(QStringLiteral("terminal"), false);
             archive.insert(QStringLiteral("label"), archives[i]);
             QVariantMap expectedFolder = folder, expectedArchive = archive;
             expectedFolder.insert(QStringLiteral("label"), QStringLiteral("새로운 폴더로 옮기기"));

@@ -67,7 +67,9 @@ private:
     void updateToolbarInset();
     void showMessage(const QString &text, int ms);
     TaskTerminal *addTask(const QString &title, const QStringList &details, std::function<void()> cancel);
-    void closeTask(TaskTerminal *task);
+    void showTask(QWidget *task);
+    static bool stopTask(QWidget *task);
+    void closeTask(QWidget *task);
     QAction *act(const QString &text, void (MainWindow::*slot)());
     QAction *act(const QString &text, std::function<void()> fn);
 
@@ -139,7 +141,8 @@ private:
     bool closeFrontWindow();
     // One line of input in a small popup under `anchor`; `done` gets the text on Enter.
     void askLine(const QString &placeholder, const QString &note, std::function<void(const QString &)> done);
-    void runInTerminal(const QString &command);
+    void runInTerminal(const QString &label, const QString &command, const QString &dir);
+    void selectCommandOutput(const QString &dir, const QStringList &before);
     void showInfo();
     void revealInFileManager(); // Finder / Explorer / the desktop's file manager
     void checkForUpdates();     // 업데이트 확인…: the result in a message box
@@ -160,7 +163,7 @@ private:
     QWidget *m_termPanel = nullptr;
     QStackedWidget *m_termStacks = nullptr; // each browser tab's terminals() stack; the current tab's is shown
     QTabBar *m_termTabs = nullptr;
-    QList<TaskTerminal *> m_tasks;        // tasks of this window, available across its browser tabs
+    QList<QWidget *> m_tasks;        // tasks of this window, available across its browser tabs
     bool m_taskPanelOpened = false;        // the task opened a folded panel without changing the browser tab's preference
     QLabel *m_termTitle = nullptr; // "터미널" until the first shell starts
     QWidget *m_termHeader = nullptr;

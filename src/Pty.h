@@ -30,9 +30,12 @@ public:
 
 signals:
     void dataReceived(const QByteArray &data);
-    void finished();
+    void finished(int exitCode);
 
 private:
+#ifndef Q_OS_WIN
+    void collectExitStatus();
+#endif
     struct Impl;
     std::unique_ptr<Impl> d;
 };

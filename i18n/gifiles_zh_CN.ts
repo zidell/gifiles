@@ -1390,7 +1390,7 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
   command  실행할 셸 명령 (필수). macOS·Linux는 터미널의 셸(zsh/bash), Windows는 PowerShell 문법
   key      메뉴가 열려 있을 때 이 글자 하나를 누르면 바로 실행 (A-Z 또는 0-9, 생략 가능)
   extensions 쉼표로 이은 확장자 (예: &quot;jpg,png&quot;). 기본값 &quot;*&quot;: 모든 항목. 선택한 항목 모두가 맞아야 표시
-  terminal true: 기본 터미널을 열고 거기서 실행해 출력을 보여 줌.
+  terminal true: Gifiles의 대화형 작업 탭에서 실행. 성공하면 탭을 닫음.
            false: 백그라운드에서 실행하고 작업 탭에 출력을 표시 (생략하면 true)
   id       기본 명령의 표시 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;). 기본 명령은 고칠 수는 있어도 지울 수 없어서,
            빠져 있으면 기본값으로 다시 생깁니다. 직접 추가하는 명령에는 쓰지 않습니다.
@@ -1409,7 +1409,7 @@ command 안의 자리표시자는 실행할 때 바뀝니다 (각 경로는 셸�
   command  要运行的 shell 命令 (必填)。macOS·Linux 使用终端的 shell (zsh/bash),Windows 使用 PowerShell 语法
   key      菜单打开时按下这个字母即可立即运行 (A-Z 或 0-9,可省略)
   extensions 以逗号分隔的扩展名 (如 &quot;jpg,png&quot;)。默认 &quot;*&quot;: 所有项目。所有选中项目都匹配时才显示
-  terminal true: 打开默认终端并在其中运行,显示输出。
+  terminal true: 在 Gifiles 交互式任务标签页中运行，成功时关闭标签页。
            false: 在后台运行，在任务标签页显示输出 (省略时为 true)
   id       内置命令的标记 (&quot;new_folder&quot;, &quot;zip&quot;, &quot;ai&quot;)。内置命令可以修改但不能删除,
            缺少时会以默认值恢复。自己添加的命令不要使用。

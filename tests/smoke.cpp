@@ -1218,6 +1218,8 @@ private slots:
     {
         // "AI로 실행" asks for the request first; save the complete prompt, since the terminal
         // only shows the tail of a long platform-specific instruction.
+        const QString marker = p("ai-done");
+        const auto cleanup = qScopeGuard([marker] { QFile::remove(marker); });
         QVariantList commands = Settings::instance()->value(Settings::SelectionCommands).toList();
         for (QVariant &c : commands) {
             QVariantMap m = c.toMap();
@@ -1225,9 +1227,11 @@ private slots:
                 continue;
 #ifdef Q_OS_WIN
             m.insert(QStringLiteral("command"), QStringLiteral("[IO.File]::WriteAllText((Join-Path {dir} 'ai-prompt.txt'), "
-                                                                "{prompt}, [Text.Encoding]::UTF8); Write-Output ('AI<' + {files} + '>')"));
+                                                                "{prompt}, [Text.Encoding]::UTF8); Write-Output ('AI<' + {files} + '>'); "
+                                                                "while (!(Test-Path -LiteralPath (Join-Path {dir} 'ai-done'))) { Start-Sleep -Milliseconds 100 }"));
 #else
-            m.insert(QStringLiteral("command"), QStringLiteral("printf '%s' {prompt} > {dir}/ai-prompt.txt; printf 'AI<%s>\\n' {files}"));
+            m.insert(QStringLiteral("command"), QStringLiteral("printf '%s' {prompt} > {dir}/ai-prompt.txt; printf 'AI<%s>\\n' {files}; "
+                                                                "while [ ! -e {dir}/ai-done ]; do sleep 0.1; done"));
 #endif
             c = m;
         }
@@ -1241,7 +1245,7 @@ private slots:
         QVERIFY(prompt->placeholderText().contains(QStringLiteral("1개")));
         QTest::keyClicks(prompt, "it's \"fine\"");
         QTest::keyClick(prompt, Qt::Key_Return);
-        TerminalWidget *term = m_win->findChild<TerminalWidget *>();
+        QPointer<TerminalWidget> term = m_win->findChild<TerminalWidget *>();
         QTRY_VERIFY(term && term->isVisible()); // the terminal unfolds to show the run
         auto screen = [&term] { return term->screenText().remove(QLatin1Char('\n')); };
         QTRY_VERIFY(QFileInfo::exists(p("ai-prompt.txt")));
@@ -1273,8 +1277,8 @@ private slots:
         QTRY_VERIFY2(term->hasFocus(), qPrintable(QStringLiteral("active=%1 focus=%2").arg(
             QApplication::activeWindow() ? QApplication::activeWindow()->metaObject()->className() : "none",
             QApplication::focusWidget() ? QApplication::focusWidget()->metaObject()->className() : "none"))); // the terminal took the keyboard
-        key(Qt::Key_J, Qt::ControlModifier); // fold again
-        QTRY_VERIFY(!term->isVisible());
+        write("ai-done", "");
+        QTRY_VERIFY(!term); // the dedicated tab closes when the command exits successfully
     }
 
     void folderRemembersItsView()
@@ -1611,13 +1615,13 @@ private slots:
             moved << p(QStringLiteral("cmdtest/새 폴더/") + n);
         QVariantMap shown = folder;
         shown.insert(QStringLiteral("terminal"), true);
+        tab()->navigate(p("cmdtest/새 폴더"));
+        QTRY_COMPARE(tab()->path(), p("cmdtest/새 폴더"));
         m_win->runSelectionCommand(shown, moved);
         for (const QString &n : names)
             QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(p(QStringLiteral("cmdtest/새 폴더/새 폴더/") + n)), 20000);
-        TerminalWidget *term = m_win->findChild<TerminalWidget *>();
-        QVERIFY(term && term->isVisible());
-        key(Qt::Key_J, Qt::ControlModifier); // fold again
-        QTRY_VERIFY(!term->isVisible());
+        QTRY_VERIFY(m_win->findChildren<TerminalWidget *>().isEmpty());
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("cmdtest/새 폴더/새 폴더")});
         tab()->navigate(m_tmp.path());
     }
 
@@ -2270,10 +2274,8 @@ private slots:
             {QStringLiteral("terminal"), true}, {QStringLiteral("command"), QStringLiteral("echo explicit > ")
                 + TerminalWidget::quoteWord(QDir::toNativeSeparators(explicitMarker))}};
         m_win->runSelectionCommand(command, {m_tmp.path()});
-        auto *explicitTerminal = m_win->findChild<TerminalWidget *>();
-        QVERIFY(explicitTerminal);
-        QTRY_VERIFY2_WITH_TIMEOUT(explicitTerminal->isReady(), qPrintable(explicitTerminal->screenText()), 15000);
-        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo(explicitMarker).size() > 0, qPrintable(explicitTerminal->screenText()), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(explicitMarker).size() > 0, 15000);
+        QTRY_VERIFY(m_win->findChildren<TerminalWidget *>().isEmpty());
         QVERIFY(!QFile::exists(marker));
     }
 
@@ -3773,6 +3775,27 @@ private slots:
         emit tabs->tabCloseRequested(tabs->currentIndex());
         QTRY_VERIFY(!task);
 #endif
+    }
+
+    void interactiveTaskKeepsFailureAndLeavesExistingShellAlone()
+    {
+        key(Qt::Key_J, Qt::ControlModifier);
+        QPointer<TerminalWidget> shell = m_win->findChild<TerminalWidget *>();
+        QVERIFY(shell && shell->isVisible());
+        auto *tabs = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
+        QVariantMap command{{QStringLiteral("label"), QStringLiteral("실패 검사")},
+                            {QStringLiteral("terminal"), true},
+                            {QStringLiteral("command"), QStringLiteral("echo task-error; exit 7")}};
+        m_win->runSelectionCommand(command, {p("README.md")});
+        QPointer<TerminalWidget> task = qobject_cast<TerminalWidget *>(tabs->tabData(tabs->currentIndex()).value<QWidget *>());
+        QVERIFY(task && task != shell);
+        QTRY_VERIFY(task->screenText().contains(QStringLiteral("task-error")));
+        QTRY_VERIFY(task->screenText().contains(QStringLiteral("종료 코드 7")));
+        QCOMPARE(tabs->count(), 2);
+        emit tabs->tabCloseRequested(tabs->currentIndex());
+        QTRY_VERIFY(!task);
+        QVERIFY(shell && shell->isVisible());
+        QCOMPARE(tabs->count(), 1);
     }
 
     void closingWindowWithRunningTask()

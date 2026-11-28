@@ -163,6 +163,12 @@ QStringList localPaths(const QList<QUrl> &urls)
     return out;
 }
 
+QStringList commandDirectoryEntries(const QString &dir)
+{
+    const QDir::Filters all = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+    return QDir(dir).entryList(all);
+}
+
 class ActivityProcess : public QProcess {
 public:
     explicit ActivityProcess(QObject *parent) : QProcess(parent)
@@ -245,10 +251,11 @@ private:
 class TaskTerminal : public QPlainTextEdit {
 public:
     TaskTerminal(const QString &title, const QStringList &details, std::function<void()> cancel, QWidget *parent)
-        : QPlainTextEdit(parent), m_title(title), m_cancel(std::move(cancel))
+        : QPlainTextEdit(parent), m_cancel(std::move(cancel))
     {
         setObjectName(QStringLiteral("taskTerminal"));
         setAccessibleName(title);
+        setWindowTitle(title);
         setReadOnly(true);
         setFrameShape(QFrame::NoFrame);
         setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -271,7 +278,6 @@ public:
         m_elapsed.start();
     }
 
-    QString title() const { return m_title; }
     bool active() const { return bool(m_cancel); }
 
     void writeOutput(QStringView text)
@@ -347,7 +353,6 @@ protected:
     }
 
 private:
-    QString m_title;
     std::function<void()> m_cancel;
     QElapsedTimer m_elapsed;
     int m_percent = -1;
@@ -487,7 +492,7 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
         if (focus)
             page->setFocus();
         // Switching to a shell shows its folder in the list ("one tool").
-        if (auto *shell = qobject_cast<TerminalWidget *>(page)) {
+        if (auto *shell = qobject_cast<TerminalWidget *>(page); shell && !m_tasks.contains(shell)) {
             if (m_termOpen && m_taskPanelOpened) {
                 tab()->setTerminalOpen(true);
                 m_taskPanelOpened = false;
@@ -500,11 +505,11 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
         auto *stack = tab()->terminals();
         auto *currentShell = stack->currentWidget();
         int shellIndex = 0;
-        QList<TaskTerminal *> tasks;
+        QList<QWidget *> tasks;
         for (int i = 0; i < m_termTabs->count(); ++i) {
             auto *page = terminalTabPage(i);
-            if (auto *task = dynamic_cast<TaskTerminal *>(page)) {
-                tasks.append(task);
+            if (m_tasks.contains(page)) {
+                tasks.append(page);
             } else if (stack->indexOf(page) >= 0) {
                 if (stack->indexOf(page) != shellIndex) {
                     stack->removeWidget(page);
@@ -519,8 +524,8 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
     });
     connect(m_termTabs, &QTabBar::tabCloseRequested, this, [this](int i) {
         auto *page = terminalTabPage(i);
-        if (auto *task = dynamic_cast<TaskTerminal *>(page))
-            closeTask(task);
+        if (m_tasks.contains(page))
+            closeTask(page);
         else
             closeTerminal(tab(), qobject_cast<TerminalWidget *>(page));
     });
@@ -1118,6 +1123,12 @@ void MainWindow::showMessage(const QString &text, int ms)
 TaskTerminal *MainWindow::addTask(const QString &title, const QStringList &details, std::function<void()> cancel)
 {
     auto *task = new TaskTerminal(title, details, std::move(cancel), m_termStacks);
+    showTask(task);
+    return task;
+}
+
+void MainWindow::showTask(QWidget *task)
+{
     m_tasks.append(task);
     m_termStacks->addWidget(task);
     m_termStacks->setCurrentWidget(task);
@@ -1126,15 +1137,25 @@ TaskTerminal *MainWindow::addTask(const QString &title, const QStringList &detai
         m_taskPanelOpened = true;
         setTerminalVisible(true, false, false, false, false);
     }
-    return task;
 }
 
-void MainWindow::closeTask(TaskTerminal *task)
+bool MainWindow::stopTask(QWidget *task)
 {
-    if (task->active()) {
-        task->stop();
-        return;
+    if (auto *log = dynamic_cast<TaskTerminal *>(task); log && log->active()) {
+        log->stop();
+        return true;
     }
+    if (auto *terminal = qobject_cast<TerminalWidget *>(task); terminal && terminal->isRunning()) {
+        terminal->interruptCommand();
+        return true;
+    }
+    return false;
+}
+
+void MainWindow::closeTask(QWidget *task)
+{
+    if (stopTask(task))
+        return;
     const bool focused = terminalHasFocus() && terminalPage() == task;
     const bool selected = m_termStacks->currentWidget() == task;
     m_tasks.removeOne(task);
@@ -1386,10 +1407,11 @@ void MainWindow::runCommandNow(const QVariantMap &command, const QStringList &pa
     const bool terminal = command.value(QStringLiteral("terminal"), true).toBool();
     Log::write("command", QStringLiteral("%1 on %2 item(s), %3").arg(label).arg(paths.size()).arg(terminal ? "terminal" : "quiet"));
     RecentFolders::instance()->note(paths.isEmpty() ? dir : QFileInfo(paths.first()).absolutePath());
+    const QString cwd = paths.isEmpty() ? dir : QFileInfo(paths.first()).absolutePath();
     if (terminal)
-        runInTerminal(line);
+        runInTerminal(label, line, cwd);
     else
-        runQuietly(label, line, paths.isEmpty() ? dir : QFileInfo(paths.first()).absolutePath());
+        runQuietly(label, line, cwd);
 }
 
 // A background selection command streams into a task tab. The list selects its new items on success.
@@ -1444,12 +1466,8 @@ void MainWindow::runQuietly(const QString &label, const QString &command, const 
         }
     });
     // Compare directory snapshots off the GUI thread, including on remote mounts.
-    const auto directoryEntries = [dir] {
-        const QDir::Filters all = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
-        return QDir(dir).entryList(all);
-    };
     auto *initial = new QFutureWatcher<QStringList>(this);
-    connect(initial, &QFutureWatcher<QStringList>::finished, this, [this, initial, proc, label, finish, dir, directoryEntries] {
+    connect(initial, &QFutureWatcher<QStringList>::finished, this, [this, initial, proc, label, finish, dir] {
         const QStringList before = initial->result();
         initial->deleteLater();
         if (proc->cancelRequested()) {
@@ -1457,31 +1475,35 @@ void MainWindow::runQuietly(const QString &label, const QString &command, const 
             return;
         }
         connect(proc, &QProcess::finished, this,
-                [this, proc, label, finish, dir, directoryEntries, before](int code, QProcess::ExitStatus status) {
+                [this, proc, label, finish, dir, before](int code, QProcess::ExitStatus status) {
             Log::write("command", QStringLiteral("%1 finished, exit %2").arg(label).arg(code));
             const bool succeeded = !proc->cancelRequested() && status == QProcess::NormalExit && code == 0;
             finish(succeeded ? QString() : Gifiles::tr("명령이 오류로 끝났습니다 (종료 코드 %1).").arg(code));
-            if (!succeeded)
-                return;
-            auto *after = new QFutureWatcher<QStringList>(this);
-            connect(after, &QFutureWatcher<QStringList>::finished, this, [this, after, dir, before] {
-                const QStringList entries = after->result();
-                after->deleteLater();
-                if (!tab() || QDir(tab()->path()) != QDir(dir))
-                    return;
-                const QSet<QString> oldNames(before.begin(), before.end());
-                QStringList made;
-                for (const QString &name : entries)
-                    if (!oldNames.contains(name))
-                        made << QDir(dir).filePath(name);
-                if (!made.isEmpty())
-                    tab()->selectPaths(made);
-            });
-            after->setFuture(QtConcurrent::run(directoryEntries));
+            if (succeeded)
+                selectCommandOutput(dir, before);
         });
         proc->start();
     });
-    initial->setFuture(QtConcurrent::run(directoryEntries));
+    initial->setFuture(QtConcurrent::run(commandDirectoryEntries, dir));
+}
+
+void MainWindow::selectCommandOutput(const QString &dir, const QStringList &before)
+{
+    auto *after = new QFutureWatcher<QStringList>(this);
+    connect(after, &QFutureWatcher<QStringList>::finished, this, [this, after, dir, before] {
+        const QStringList entries = after->result();
+        after->deleteLater();
+        if (!tab() || QDir(tab()->path()) != QDir(dir))
+            return;
+        const QSet<QString> oldNames(before.begin(), before.end());
+        QStringList made;
+        for (const QString &name : entries)
+            if (!oldNames.contains(name))
+                made << QDir(dir).filePath(name);
+        if (!made.isEmpty())
+            tab()->selectPaths(made);
+    });
+    after->setFuture(QtConcurrent::run(commandDirectoryEntries, dir));
 }
 
 // Finder's 추출: whatever of Gifiles is on the drive leaves it first (browser tabs of every window go
@@ -1502,7 +1524,7 @@ void MainWindow::eject(const QString &root)
                 if (auto *t = qobject_cast<BrowserTab *>(mw->m_tabs->widget(i)); t && util::isInside(t->path(), root))
                     t->navigate(home);
             for (TerminalWidget *t : mw->m_termStacks->findChildren<TerminalWidget *>())
-                if (util::isInside(t->shellCwd(), root) && !t->isBusy()) {
+                if (!mw->m_tasks.contains(t) && util::isInside(t->shellCwd(), root) && !t->isBusy()) {
                     t->followFolder(home);
                     leaving << t;
                 }
@@ -1555,22 +1577,43 @@ void MainWindow::eject(const QString &root)
     wait->start();
 }
 
-void MainWindow::runInTerminal(const QString &command)
+void MainWindow::runInTerminal(const QString &label, const QString &command, const QString &dir)
 {
-    if (openExternalTerminal(command))
-        return;
-    setTerminalVisible(true, false, true, false); // explicit commands replace the startup command
-    TerminalWidget *t = term();
-    if (!t || t->isBusy()) // a program is running there: run beside it
-        t = addTerminal(tab(), tab()->path(), false);
-    selectTerminalPage(t);
-    t->runCommand(command);
-    // A closing popup hands focus back to the list afterwards; take it for the terminal.
-    QTimer::singleShot(0, this, [this] {
-        activateWindow();
-        if (auto *page = terminalPage(); page && page->isVisible())
-            page->setFocus();
+    // A one-shot PTY owns the real exit status, without borrowing an open shell or its input.
+    auto *task = new TerminalWidget(m_termStacks);
+    task->setWindowTitle(label);
+    task->installEventFilter(this);
+    connect(task, &TerminalWidget::closeRequested, this, [this, task] { closeTask(task); });
+    connect(task, &TerminalWidget::newTabRequested, this, [this] { addTerminal(tab(), tab()->path())->setFocus(); });
+    connect(task, &TerminalWidget::tabRequested, m_termTabs, &QTabBar::setCurrentIndex);
+    showTask(task);
+    task->setFocus();
+    QTimer::singleShot(0, task, [this, task] {
+        if (task->isVisible()) {
+            activateWindow(); // the request popup may have held focus while the tab opened
+            task->setFocus();
+        }
     });
+
+    auto *initial = new QFutureWatcher<QStringList>(task);
+    connect(initial, &QFutureWatcher<QStringList>::finished, task, [this, task, initial, label, command, dir] {
+        const QStringList before = initial->result();
+        initial->deleteLater();
+        if (!m_tasks.contains(task))
+            return;
+        connect(task, &TerminalWidget::commandFinished, this, [this, task, label, dir, before](int code) {
+            Log::write("command", QStringLiteral("%1 finished, exit %2").arg(label).arg(code));
+            if (code == 0) {
+                closeTask(task);
+                showMessage(Gifiles::tr("'%1' 완료").arg(label), 3000);
+                selectCommandOutput(dir, before);
+            } else {
+                showMessage(Gifiles::tr("'%1' 실패").arg(label), 5000);
+            }
+        });
+        task->startCommand(dir, command);
+    });
+    initial->setFuture(QtConcurrent::run(commandDirectoryEntries, dir));
 }
 
 // Gives the terminal panel the given height; the file views take the rest.
@@ -1662,7 +1705,7 @@ void MainWindow::setTerminalVisible(bool visible, bool keepHeight, bool takeFocu
         const int total = m_vsplit->sizes().value(0) + m_vsplit->sizes().value(1);
         setTerminalHeight(m_termHeight >= 80 ? qMin(m_termHeight, total - 120) : qMax(160, total / 3));
     }
-    if (auto *shell = qobject_cast<TerminalWidget *>(terminalPage())) {
+    if (auto *shell = qobject_cast<TerminalWidget *>(terminalPage()); shell && !m_tasks.contains(shell)) {
         if (!shell->isRunning())
             shell->start(tab()->path());
         else
@@ -1680,7 +1723,7 @@ TerminalWidget *MainWindow::term() const
 
 QWidget *MainWindow::terminalPage() const
 {
-    if (auto *task = dynamic_cast<TaskTerminal *>(m_termStacks->currentWidget()))
+    if (auto *task = m_termStacks->currentWidget(); m_tasks.contains(task))
         return task;
     return term();
 }
@@ -1692,7 +1735,7 @@ QWidget *MainWindow::terminalTabPage(int index) const
 
 void MainWindow::selectTerminalPage(QWidget *page)
 {
-    if (dynamic_cast<TaskTerminal *>(page)) {
+    if (m_tasks.contains(page)) {
         m_termStacks->setCurrentWidget(page);
     } else {
         auto *stack = tab()->terminals();
@@ -1735,7 +1778,7 @@ void MainWindow::rebuildTerminalTabs()
         }
     }
     for (auto *task : std::as_const(m_tasks))
-        add(task, task->title(), task->title());
+        add(task, task->windowTitle(), task->windowTitle());
     m_termTabs->setVisible(m_termTabs->count() > 0);
     m_termTitle->setVisible(m_termTabs->count() == 0);
 }
@@ -1746,7 +1789,7 @@ void MainWindow::showTerminalsOf(BrowserTab *t)
     auto *stack = t->terminals();
     if (!stack)
         return;
-    if (!dynamic_cast<TaskTerminal *>(m_termStacks->currentWidget()))
+    if (!m_tasks.contains(m_termStacks->currentWidget()))
         m_termStacks->setCurrentWidget(stack);
     rebuildTerminalTabs();
     const bool open = m_taskPanelOpened || t->terminalOpen();
@@ -2935,7 +2978,7 @@ void MainWindow::closeEvent(QCloseEvent *e)
         m_quickLook->close();
     }
     for (auto *task : std::as_const(m_tasks))
-        task->stop();
+        stopTask(task);
     App::instance()->windowClosing(this);
     QMainWindow::closeEvent(e);
 }

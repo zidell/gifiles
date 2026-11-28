@@ -29,6 +29,8 @@ public:
     ~TerminalWidget() override;
 
     void start(const QString &cwd);
+    void startCommand(const QString &cwd, const QString &command);
+    void interruptCommand();
     bool isRunning() const;
     bool isReady() const; // the shell has reached its first prompt
     void followFolder(const QString &path);
@@ -74,6 +76,7 @@ signals:
     // Enter on a command line at the shell's prompt: what was typed, or "" when the line came back
     // from the shell's history (↑, ⌃R) and the terminal can't know it.
     void commandEntered(const QString &line);
+    void commandFinished(int exitCode); // dedicated command terminal only
     // Configurable terminal tab keys (Cmd on macOS, Ctrl on Windows/Linux).
     void newTabRequested();
     void closeRequested();
@@ -101,6 +104,7 @@ private:
     using Line = QVector<VTermScreenCell>;
 
     void applyTheme();
+    void startShell(const QString &cwd, const QString *command);
     void updateFont();
     void recomputeSize();
     void sendBytes(const QByteArray &bytes, bool userTyped);
@@ -136,6 +140,7 @@ private:
     VTerm *m_vt = nullptr;
     VTermScreen *m_screen = nullptr;
     Pty *m_pty = nullptr;
+    bool m_oneShot = false;
     QString m_startCwd;
     int m_rows = 24, m_cols = 80;
     QFont m_font, m_bold;

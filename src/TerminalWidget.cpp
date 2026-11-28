@@ -553,9 +553,26 @@ void TerminalWidget::resizeEvent(QResizeEvent *)
 
 void TerminalWidget::start(const QString &cwd)
 {
+    startShell(cwd, nullptr);
+}
+
+void TerminalWidget::startCommand(const QString &cwd, const QString &command)
+{
+    startShell(cwd, &command);
+}
+
+void TerminalWidget::interruptCommand()
+{
+    if (m_oneShot && isRunning())
+        m_pty->write(QByteArray(1, '\x03'));
+}
+
+void TerminalWidget::startShell(const QString &cwd, const QString *command)
+{
+    m_oneShot = command != nullptr;
     delete m_pty;
     m_startCwd = cwd;
-    m_cwd = canonical(cwd);
+    m_cwd = m_oneShot ? cwd : canonical(cwd);
     m_typed.clear();
     m_lineRecalled = false;
     m_promptSeen = false;
@@ -564,12 +581,21 @@ void TerminalWidget::start(const QString &cwd)
     QStringList args;
     QString argv0;
 #ifdef Q_OS_WIN
-    // Report the location with OSC 7 at every prompt so the browser can follow `cd`.
-    args << QStringLiteral("-NoLogo") << QStringLiteral("-NoExit") << QStringLiteral("-Command")
-         << QStringLiteral("function global:prompt { $p = $executionContext.SessionState.Path.CurrentLocation.ProviderPath; "
-                           "[char]27 + ']7;file:///' + ($p -replace '\\\\','/') + [char]7 + 'PS ' + $p + '> ' }");
+    if (command) {
+        const QString script = QStringLiteral("$ErrorActionPreference = 'Stop'; & {\n") + *command
+            + QStringLiteral("\n}; if ($?) { exit 0 }; if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1");
+        const auto data = QByteArray(reinterpret_cast<const char *>(script.utf16()), script.size() * 2);
+        args << QStringLiteral("-NoLogo") << QStringLiteral("-EncodedCommand") << QString::fromLatin1(data.toBase64());
+    } else {
+        // Report the location with OSC 7 at every prompt so the browser can follow `cd`.
+        args << QStringLiteral("-NoLogo") << QStringLiteral("-NoExit") << QStringLiteral("-Command")
+             << QStringLiteral("function global:prompt { $p = $executionContext.SessionState.Path.CurrentLocation.ProviderPath; "
+                               "[char]27 + ']7;file:///' + ($p -replace '\\\\','/') + [char]7 + 'PS ' + $p + '> ' }");
+    }
 #else
     argv0 = QLatin1Char('-') + QFileInfo(shell).fileName(); // login shell, like Terminal.app
+    if (command)
+        args << QStringLiteral("-c") << *command;
 #endif
     QStringList env{QStringLiteral("TERM=xterm-256color"), QStringLiteral("COLORTERM=truecolor"),
                     QStringLiteral("TERM_PROGRAM=Gifiles")};
@@ -597,20 +623,34 @@ void TerminalWidget::start(const QString &cwd)
         vterm_screen_flush_damage(m_screen);
         flushOutput(); // terminal replies (device attributes, cursor reports)
     });
-    connect(m_pty, &Pty::finished, this, [this] {
+    connect(m_pty, &Pty::finished, this, [this](int code) {
+        m_poll.stop();
+        if (m_oneShot) {
+            if (code != 0) {
+                const QString text = Gifiles::tr("명령이 오류로 끝났습니다 (종료 코드 %1).").arg(code);
+                const QByteArray msg = ("\r\n" + text + "\r\n").toUtf8();
+                vterm_input_write(m_vt, msg.constData(), size_t(msg.size()));
+                vterm_screen_flush_damage(m_screen);
+                update();
+            }
+            emit commandFinished(code);
+            return;
+        }
         const QByteArray msg = ("\r\n\x1b[2m[" + Gifiles::tr("프로세스가 종료됨 — Enter를 누르면 다시 시작") + "]\x1b[0m\r\n").toUtf8();
         vterm_input_write(m_vt, msg.constData(), size_t(msg.size()));
         vterm_screen_flush_damage(m_screen);
-        m_poll.stop();
         update();
     });
     if (!m_pty->start(shell, args, argv0, cwd, m_cols, m_rows, env)) {
         const QByteArray msg = (Gifiles::tr("셸을 시작하지 못했습니다: %1").arg(shell) + QStringLiteral("\r\n")).toUtf8();
         vterm_input_write(m_vt, msg.constData(), size_t(msg.size()));
         vterm_screen_flush_damage(m_screen);
+        if (m_oneShot)
+            emit commandFinished(-1);
         return;
     }
-    m_poll.start();
+    if (!m_oneShot)
+        m_poll.start();
 }
 
 bool TerminalWidget::isRunning() const
@@ -644,7 +684,7 @@ QString TerminalWidget::tabTitle() const
 
 bool TerminalWidget::isBusy() const
 {
-    return isRunning() && m_promptSeen && !m_pty->isShellIdle();
+    return isRunning() && (m_oneShot || (m_promptSeen && !m_pty->isShellIdle()));
 }
 
 bool TerminalWidget::isAt(const QString &path) const
@@ -983,7 +1023,7 @@ void TerminalWidget::keyPressEvent(QKeyEvent *e)
     if (handleShortcut(e, false))
         return;
     if (!isRunning()) {
-        if (Shortcuts::instance()->matches(QStringLiteral("터미널 다시 시작"), e))
+        if (!m_oneShot && Shortcuts::instance()->matches(QStringLiteral("터미널 다시 시작"), e))
             start(m_cwd.isEmpty() ? m_startCwd : m_cwd);
         return;
     }

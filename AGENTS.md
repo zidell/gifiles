@@ -114,17 +114,19 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   Defaults follow macOS, with ⌘ represented by Ctrl on Windows/Linux, on every platform (Windows
   too: Return renames, Ctrl+Down opens — no Windows-only keys). A ` key also answers to ₩.
 - **"선택한 항목들…" commands:** config.toml `[selection_menu] commands`, each `{ id?, label, key, extensions?, terminal,
-  command }` (per-platform defaults in `Settings.cpp`: `new_folder` and `zip` quiet, `ai` in the terminal).
+  command }` (per-platform defaults in `Settings.cpp`: `new_folder` quiet, `zip` and `ai` interactive).
   `extensions` is a comma-separated list (case-insensitive; optional leading `.` / `*.`); omitted, blank or `*`
   allows every item including folders. Otherwise every selected item must match (ordinary folders never match).
   `Settings::selectionCommandMatches` governs both menu visibility and execution. The
   built-in ones (with `id`) can be edited but not removed (`withBuiltins` puts a missing one back; the page's
   삭제 is disabled for them). `MainWindow::runSelectionCommand` → `runCommandNow`: `terminal = true` →
-  `runInTerminal` (same never-clobber rule), `false` → `runQuietly` (QProcess: login shell `-l -c`;
+  `runInTerminal` (dedicated embedded one-shot PTY, with the real shell exit status), `false` →
+  `runQuietly` (QProcess: login shell `-l -c`;
   PowerShell `-EncodedCommand` with `$ErrorActionPreference = 'Stop'`). Each background command or
   file job streams to its own read-only terminal tab. These tabs belong to the window and stay accessible
   when browsing other tabs. Ctrl+C or × requests cancellation (a Unix process group, a Windows job object,
-  or a FileOps cancellation flag). Success closes the tab; failures and cancellations leave their logs.
+  or a FileOps cancellation flag). Interactive task terminals take ordinary input, including Ctrl+C,
+  and their × sends Ctrl+C. Success closes the task tab in either mode; failures leave the output.
   Copy/duplicate show byte-weighted progress and stage unpublished output in the destination directory.
   Successful commands select the new items they created.
   Placeholders are filled by `TerminalWidget::expandCommand`, every value quoted by `TerminalWidget::quoteWord`
@@ -181,8 +183,9 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   Moving focus to files restores the content. `terminalExpanded` is saved separately in the session.
 - **Default terminal and startup:** `terminal.app` defaults to `internal`; `TerminalLauncher`
   discovers supported installed apps and builds separate argv/cwd for each platform. External apps
-  open only on explicit requests, never on folder following or session restore. The default also
-  applies to selection commands with `terminal = true`. `terminal.startup_command` is queued through
+  open only on explicit terminal requests, never on folder following or session restore. Selection
+  commands run in Gifiles-owned task tabs so their lifetimes can follow the command.
+  `terminal.startup_command` is queued through
   the embedded terminal's ready/idle/empty-line checks once per user-created shell; unfolding never
   reruns it. Explicit selection commands replace startup, and tabs created automatically by
   `terminalFollow` skip startup so browsing cannot spawn repeated AI programs. Panel state APIs
