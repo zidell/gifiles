@@ -202,22 +202,25 @@ private slots:
         BrowserTab browser(root, BrowserTab::List, false);
         auto *proxy = browser.findChild<FileProxy *>();
         QVERIFY(proxy);
-        const auto folder = proxy->indexForPath(root);
-        QTRY_COMPARE(proxy->rowCount(folder), 1);
+        const auto rowCount = [&] {
+            const auto folder = proxy->indexForPath(root);
+            return folder.isValid() ? proxy->rowCount(folder) : -1;
+        };
+        QTRY_COMPARE(rowCount(), 1);
 
         App *app = App::instance();
         emit app->remoteTrashChanged({path}, {});
-        QCOMPARE(proxy->rowCount(folder), 0);
+        QCOMPARE(rowCount(), 0);
         QCOMPARE(proxy->fs()->rowCount(proxy->fs()->index(root)), 1);
         emit app->remoteTrashChanged({}, {path});
-        QCOMPARE(proxy->rowCount(folder), 1);
+        QCOMPARE(rowCount(), 1);
 
         emit app->remoteTrashChanged({path}, {});
         QVERIFY(file.remove());
         QTRY_COMPARE(proxy->fs()->rowCount(proxy->fs()->index(root)), 0);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.close();
-        QTRY_COMPARE(proxy->rowCount(folder), 1);
+        QTRY_COMPARE(rowCount(), 1);
 #endif
     }
 
