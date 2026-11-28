@@ -184,6 +184,7 @@ QWidget { color: {text}; }
 QWidget#mainToolbar { background: {bg}; border-bottom: 1px solid {separator}; }
 QWidget#sidebarPanel { background: {sidebarBg}; }
 QWidget#statusStrip { background: {bg}; border-top: 1px solid {separator}; }
+QWidget#activityRow { background: {bg}; border-top: 1px solid {separator}; }
 QWidget#termHeader { background: {bg}; border-top: 1px solid {separator}; }
 QSplitter#vsplit::handle { background: transparent; }
 QToolButton#flat { border: none; border-radius: 7px; padding: 5px; background: transparent; }

@@ -4,6 +4,7 @@
 #include <QFuture>
 #include <QHash>
 #include <QList>
+#include <QMutex>
 #include <QString>
 #include <QStringList>
 
@@ -51,8 +52,19 @@ struct OpResult {
 
 namespace FileOps {
 
-// Runs a job on the thread pool. Progress text is the item being processed.
-QFuture<OpResult> start(const Job &job);
+// Read independently of the percentage, which may stay the same across several files.
+class CurrentItem {
+public:
+    void set(const QString &name);
+    QString name() const;
+
+private:
+    mutable QMutex m_lock;
+    QString m_name;
+};
+
+// Copy and duplicate report byte-weighted progress; other jobs report completed items.
+QFuture<OpResult> start(const Job &job, std::shared_ptr<CurrentItem> currentItem = {});
 QString verb(Job::Type t); // "복사", "이동", ...
 
 // Archives Gifiles expands itself (next to the archive, like Archive Utility) instead of

@@ -305,6 +305,10 @@ GIFILES_CONFIG_DIR environment variable changes the folder. More details: the in
         <translation>The command ended with an error (exit code %1).</translation>
     </message>
     <message>
+        <source>중단 중… %1</source>
+        <translation>Stopping… %1</translation>
+    </message>
+    <message>
         <source>&apos;%1&apos; 추출 중…</source>
         <translation>Ejecting “%1”…</translation>
     </message>
@@ -433,14 +437,6 @@ GIFILES_CONFIG_DIR environment variable changes the folder. More details: the in
     <message>
         <source>나머지 %1개 항목에도 적용</source>
         <translation>Apply to the remaining %1 items</translation>
-    </message>
-    <message>
-        <source>%1 중…</source>
-        <translation>%1 in progress…</translation>
-    </message>
-    <message>
-        <source>%1 중… %2</source>
-        <translation>%1 in progress… %2</translation>
     </message>
     <message>
         <source>%1 중단됨</source>

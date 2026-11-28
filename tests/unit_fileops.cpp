@@ -425,8 +425,8 @@ private slots:
         QCOMPARE(r.record.steps[0].kind, Step::Copy);
         QCOMPARE(r.record.steps[0].from, src);
         QCOMPARE(r.record.steps[0].to, target);
-        QCOMPARE(f.progressMaximum(), 1);
-        QCOMPARE(f.progressValue(), 1);
+        QVERIFY(f.progressMaximum() > 1);
+        QCOMPARE(f.progressValue(), f.progressMaximum());
     }
 
     void copyFolderRecursively()
@@ -449,9 +449,8 @@ private slots:
         QCOMPARE(r.created, QStringList{target});
         QCOMPARE(snapshot(target), snapshot(src));
         QCOMPARE(snapshot(target).size(), 6);
-        // Progress counts the folder itself plus every entry inside, one tick per copied item.
-        QCOMPARE(f.progressMaximum(), 7);
-        QCOMPARE(f.progressValue(), 7);
+        // A successful tree copy reaches 100% after publishing the entire tree.
+        QCOMPARE(f.progressValue(), f.progressMaximum());
     }
 
     void copyIntoSameFolderKeepsBoth()
@@ -680,7 +679,7 @@ private slots:
         f.waitForFinished();
         QVERIFY(f.result().errors.isEmpty());
         QVERIFY(QFileInfo(QDir(dst).filePath(QStringLiteral("to-dir"))).isSymLink());
-        QCOMPARE(f.progressMaximum(), 1);
+        QCOMPARE(f.progressValue(), f.progressMaximum());
 #endif
     }
 
@@ -1317,7 +1316,8 @@ private slots:
         file(QStringLiteral("src/big/c.txt"), "c");
         const QString dst = mk(QStringLiteral("dst"));
         Job j = makeJob(Job::Copy, {src}, dst);
-        QFuture<OpResult> f = FileOps::start(j);
+        const auto current = std::make_shared<FileOps::CurrentItem>();
+        QFuture<OpResult> f = FileOps::start(j, current);
         ScopeExit unblock{[&] { // never leave the worker stuck on the FIFO
             QElapsedTimer t;
             t.start();
@@ -1331,7 +1331,8 @@ private slots:
             }
             f.waitForFinished();
         }};
-        QTRY_COMPARE_WITH_TIMEOUT(f.progressText(), QStringLiteral("b.fifo"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(current->name(), QStringLiteral("b.fifo"), 10000);
+        QVERIFY(f.progressValue() > 0 && f.progressValue() < f.progressMaximum());
         j.cancel->store(true);
         unblock.fn();
         const OpResult r = f.result();
@@ -1344,6 +1345,35 @@ private slots:
 #endif
     }
 
+    void cancelWhileCopyingOneLargeFile()
+    {
+        const QString path = file(QStringLiteral("large.bin"), {});
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::ReadWrite));
+        constexpr qint64 size = 512 * 1024 * 1024;
+        QVERIFY(source.resize(size));
+        source.close();
+        const QString dst = mk(QStringLiteral("dst"));
+        Job job = makeJob(Job::Copy, {path}, dst);
+        const auto current = std::make_shared<FileOps::CurrentItem>();
+        auto future = FileOps::start(job, current);
+        QElapsedTimer deadline;
+        deadline.start();
+        while (future.progressValue() <= 0 && !future.isFinished() && deadline.elapsed() < 10000)
+            QThread::usleep(250);
+        const int value = future.progressValue();
+        job.cancel->store(true);
+        future.waitForFinished();
+
+        QVERIFY(value > 0 && value < future.progressMaximum());
+        QCOMPARE(current->name(), QStringLiteral("large.bin"));
+        const OpResult result = future.result();
+        QVERIFY(result.canceled);
+        QVERIFY(result.errors.isEmpty());
+        QVERIFY(names(dst).isEmpty());
+        QCOMPARE(QFileInfo(path).size(), size);
+    }
+
     void cancelMidExtractStopsTheTool()
     {
 #ifndef Q_OS_UNIX
@@ -1354,8 +1384,9 @@ private slots:
         const QString fifo = d(QStringLiteral("stuck.tar"));
         QCOMPARE(::mkfifo(QFile::encodeName(fifo).constData(), 0600), 0);
         Job j = makeJob(Job::Extract, {fifo});
-        QFuture<OpResult> f = FileOps::start(j);
-        QTRY_COMPARE_WITH_TIMEOUT(f.progressText(), QStringLiteral("stuck.tar"), 10000);
+        const auto current = std::make_shared<FileOps::CurrentItem>();
+        QFuture<OpResult> f = FileOps::start(j, current);
+        QTRY_COMPARE_WITH_TIMEOUT(current->name(), QStringLiteral("stuck.tar"), 10000);
         j.cancel->store(true);
         QTRY_VERIFY_WITH_TIMEOUT(f.isFinished(), 10000);
         const OpResult r = f.result();

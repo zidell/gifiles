@@ -304,6 +304,10 @@ Windows: Gifiles.exe 旁边，Linux AppImage: --appimage-extract 后的 squashfs
         <translation>命令以错误结束 (退出代码 %1)。</translation>
     </message>
     <message>
+        <source>중단 중… %1</source>
+        <translation>正在停止… %1</translation>
+    </message>
+    <message>
         <source>&apos;%1&apos; 추출 중…</source>
         <translation>正在推出“%1”…</translation>
     </message>
@@ -432,14 +436,6 @@ Windows: Gifiles.exe 旁边，Linux AppImage: --appimage-extract 后的 squashfs
     <message>
         <source>나머지 %1개 항목에도 적용</source>
         <translation>应用于其余 %1 个项目</translation>
-    </message>
-    <message>
-        <source>%1 중…</source>
-        <translation>正在%1…</translation>
-    </message>
-    <message>
-        <source>%1 중… %2</source>
-        <translation>%1中… %2</translation>
     </message>
     <message>
         <source>%1 중단됨</source>

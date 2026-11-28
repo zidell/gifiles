@@ -13,7 +13,7 @@ class QAction;
 class QActionGroup;
 class QLabel;
 class QLineEdit;
-class QProgressBar;
+class QScrollArea;
 class QSlider;
 class QSplitter;
 class QStackedWidget;
@@ -22,6 +22,8 @@ class QTabWidget;
 class QMenu;
 class QTimer;
 class QToolButton;
+class QVBoxLayout;
+class ActivityRow;
 class PathBar;
 class PreviewWidget;
 class QuickLookWindow;
@@ -66,6 +68,9 @@ private:
     void refreshIcons();
     void updateToolbarInset();
     void showMessage(const QString &text, int ms);
+    ActivityRow *addActivity(const QString &verb, const QString &item, std::function<void()> cancel);
+    void removeActivity(ActivityRow *row);
+    void resizeActivities();
     QAction *act(const QString &text, void (MainWindow::*slot)());
     QAction *act(const QString &text, std::function<void()> fn);
 
@@ -173,17 +178,14 @@ private:
     PathBar *m_pathBar;
     QLineEdit *m_search;
     QLabel *m_statusLabel;
-    QProgressBar *m_progress;
-    QLabel *m_jobElapsedLabel;
-    QTimer *m_jobElapsedTimer;
-    QElapsedTimer m_jobElapsed;
-    QToolButton *m_cancel;
+    QString m_statusMessage;
+    QScrollArea *m_activityPanel;
+    QVBoxLayout *m_activities;
     QSlider *m_iconSlider;
     QuickLookWindow *m_quickLook = nullptr;
     QPointer<QWidget> m_quickLookTarget;
     QPointer<BrowserTab> m_connectedTab;
     int m_runningJobs = 0;
-    QList<std::shared_ptr<std::atomic<bool>>> m_jobCancels; // the running jobs' flags: 중단 stops them all
     // ⌘Z / ⇧⌘Z pressed while a job runs (true = undo): they wait for its undo record, or they
     // would undo the operation before it.
     QList<bool> m_deferredUndo;

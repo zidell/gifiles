@@ -9,15 +9,23 @@
 #include <QProcess>
 #include <QPromise>
 #include <QRandomGenerator>
+#include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QtConcurrent>
 
 namespace {
+
+constexpr int kCopyProgressMax = 10000;
 
 struct Ctx {
     QPromise<OpResult> &promise;
     OpResult &res;
     const std::atomic<bool> &cancel;
+    const std::shared_ptr<FileOps::CurrentItem> &currentItem;
     int done = 0;
+    qint64 copyTotal = 0;
+    qint64 copied = 0;
+    QByteArray copyBuffer;
     SshTrash::Session sshTrash{};
 
     bool canceled()
@@ -26,26 +34,85 @@ struct Ctx {
             res.canceled = true;
         return res.canceled;
     }
-    void tick(const QString &name)
+    void reading(const QString &name)
     {
-        promise.setProgressValueAndText(++done, name);
+        if (currentItem)
+            currentItem->set(name);
+    }
+    void tick()
+    {
+        promise.setProgressValue(++done);
+    }
+    void advanced(qint64 units)
+    {
+        if (copyTotal <= 0)
+            return;
+        copied += units;
+        promise.setProgressValue(int(qMin(double(kCopyProgressMax - 1), double(copied) / copyTotal * kCopyProgressMax)));
     }
 };
 
 const QDir::Filters kAll = QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System;
 
-int countFiles(const QString &path)
+qint64 copyWeight(const QFileInfo &fi)
 {
-    QFileInfo fi(path);
+    return 1 + (fi.isFile() && !fi.isSymLink() ? qMax<qint64>(0, fi.size()) : 0);
+}
+
+qint64 countCopyUnits(const QString &path, Ctx &ctx)
+{
+    const QFileInfo fi(path);
     if (!fi.isDir() || fi.isSymLink())
-        return 1;
-    int n = 1;
+        return copyWeight(fi);
+    qint64 n = 1;
     QDirIterator it(path, kAll, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
+    while (!ctx.canceled() && it.hasNext()) {
         it.next();
-        ++n;
+        n += copyWeight(it.fileInfo());
     }
     return n;
+}
+
+bool copyFile(const QFileInfo &fi, const QString &dst, Ctx &ctx, QString *err)
+{
+    // Keep the destination name free until the copy is complete. A canceled or failed copy
+    // only removes its own temporary file, even if another job creates the destination.
+    QFile src(fi.filePath());
+    QTemporaryFile temp(QDir(QFileInfo(dst).absolutePath()).filePath(QStringLiteral(".gifiles-copy-XXXXXX")));
+    const auto fail = [&](const QFileDevice &device) {
+        *err = Gifiles::tr("%1 복사 실패: %2").arg(fi.fileName(), device.errorString());
+        return false;
+    };
+    if (!src.open(QIODevice::ReadOnly))
+        return fail(src);
+    if (!temp.open())
+        return fail(temp);
+    if (ctx.copyBuffer.isEmpty())
+        ctx.copyBuffer.resize(1024 * 1024);
+    while (!ctx.canceled()) {
+        const qint64 bytes = src.read(ctx.copyBuffer.data(), ctx.copyBuffer.size());
+        if (bytes < 0)
+            return fail(src);
+        if (bytes == 0)
+            break;
+        if (ctx.canceled())
+            return false;
+        if (temp.write(ctx.copyBuffer.constData(), bytes) != bytes)
+            return fail(temp);
+        ctx.advanced(bytes);
+    }
+    if (ctx.canceled())
+        return false;
+    if (!temp.flush())
+        return fail(temp);
+    if (ctx.canceled())
+        return false;
+    if (!temp.rename(dst))
+        return fail(temp);
+    temp.setAutoRemove(false);
+    temp.setPermissions(fi.permissions());
+    ctx.advanced(1);
+    return true;
 }
 
 bool copyRecursive(const QString &src, const QString &dst, Ctx &ctx, QString *err)
@@ -53,7 +120,7 @@ bool copyRecursive(const QString &src, const QString &dst, Ctx &ctx, QString *er
     if (ctx.canceled())
         return false;
     QFileInfo fi(src);
-    ctx.tick(fi.fileName());
+    ctx.reading(fi.fileName());
     if (fi.isSymLink()) {
         // The link as written: a relative link must stay relative, or the copy points back into the original.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
@@ -65,6 +132,7 @@ bool copyRecursive(const QString &src, const QString &dst, Ctx &ctx, QString *er
             *err = Gifiles::tr("링크를 만들 수 없습니다: %1").arg(fi.fileName());
             return false;
         }
+        ctx.advanced(1);
         return true;
     }
     if (fi.isDir()) {
@@ -81,14 +149,29 @@ bool copyRecursive(const QString &src, const QString &dst, Ctx &ctx, QString *er
             if (!copyRecursive(e.filePath(), QDir(dst).filePath(e.fileName()), ctx, err))
                 return false;
         QFile::setPermissions(dst, fi.permissions());
+        ctx.advanced(1);
         return true;
     }
-    QFile f(src);
-    if (!f.copy(dst)) {
-        *err = Gifiles::tr("%1 복사 실패: %2").arg(fi.fileName(), f.errorString());
+    return copyFile(fi, dst, ctx, err);
+}
+
+bool copyItem(const QString &src, const QString &dst, Ctx &ctx, QString *err)
+{
+    const QFileInfo fi(src);
+    if (!fi.isDir() || fi.isSymLink())
+        return copyRecursive(src, dst, ctx, err);
+    QTemporaryDir staging(QDir(QFileInfo(dst).absolutePath()).filePath(QStringLiteral(".gifiles-copy-XXXXXX")));
+    if (!staging.isValid()) {
+        *err = Gifiles::tr("폴더를 만들 수 없습니다: %1").arg(dst);
         return false;
     }
-    return true;
+    const QString staged = staging.filePath(QStringLiteral("item"));
+    if (!copyRecursive(src, staged, ctx, err) || ctx.canceled())
+        return false;
+    if (QDir().rename(staged, dst))
+        return true;
+    *err = Gifiles::tr("폴더를 만들 수 없습니다: %1").arg(dst);
+    return false;
 }
 
 bool moveItem(const QString &src, const QString &dst, Ctx &ctx, QString *err)
@@ -106,7 +189,9 @@ bool moveItem(const QString &src, const QString &dst, Ctx &ctx, QString *err)
         if (QDir().rename(src, dst))
             return true;
         // Different volume: copy then delete the original.
-        if (!copyRecursive(src, dst, ctx, err)) {
+        if (!copyItem(src, dst, ctx, err))
+            return false;
+        if (ctx.canceled()) {
             QDir(dst).removeRecursively();
             return false;
         }
@@ -205,7 +290,7 @@ bool extractArchive(const QString &archive, const QString &dir, Ctx &ctx, QStrin
     ok = zip ? runTool(QStringLiteral("unzip"), {QStringLiteral("-q"), archive, QStringLiteral("-d"), tmp}, ctx, err)
              : runTool(QStringLiteral("tar"), {QStringLiteral("-xf"), archive, QStringLiteral("-C"), tmp}, ctx, err);
 #endif
-    if (!ok) {
+    if (!ok || ctx.canceled()) {
         QDir(tmp).removeRecursively();
         if (err->isEmpty())
             *err = Gifiles::tr("압축을 풀 수 없습니다: %1").arg(QFileInfo(archive).fileName());
@@ -239,9 +324,13 @@ void extract(const Job &job, Ctx &ctx)
     for (const QString &archive : job.sources) {
         if (ctx.canceled())
             return;
-        ctx.tick(QFileInfo(archive).fileName());
+        ctx.reading(QFileInfo(archive).fileName());
         QString result, err;
-        if (!extractArchive(archive, QFileInfo(archive).absolutePath(), ctx, &result, &err)) {
+        const bool ok = extractArchive(archive, QFileInfo(archive).absolutePath(), ctx, &result, &err);
+        if (ctx.res.canceled)
+            return;
+        ctx.tick();
+        if (!ok) {
             if (!ctx.res.canceled)
                 ctx.res.errors << err;
             continue;
@@ -260,6 +349,7 @@ void transfer(const Job &job, Ctx &ctx, bool move)
             return;
         QFileInfo fi(src);
         const QString name = fi.fileName();
+        ctx.reading(name);
         const bool sameDir = QDir::cleanPath(fi.absolutePath()) == QDir::cleanPath(job.destDir);
         if (move && sameDir)
             continue;
@@ -287,20 +377,14 @@ void transfer(const Job &job, Ctx &ctx, bool move)
             }
         }
         QString err;
-        bool ok = move ? moveItem(src, target, ctx, &err) : copyRecursive(src, target, ctx, &err);
+        bool ok = move ? moveItem(src, target, ctx, &err) : copyItem(src, target, ctx, &err);
         if (!ok) {
             if (!ctx.res.canceled)
                 ctx.res.errors << err;
-            if (!move) { // drop the partial copy
-                if (QFileInfo(target).isDir())
-                    QDir(target).removeRecursively();
-                else
-                    QFile::remove(target);
-            }
             continue;
         }
         if (move)
-            ctx.tick(name);
+            ctx.tick();
         ctx.res.record.steps << Step{move ? Step::Move : Step::Copy, src, target};
         ctx.res.created << target;
     }
@@ -316,7 +400,7 @@ void duplicate(const Job &job, Ctx &ctx)
         const QString dir = fi.absolutePath();
         const QString target = QDir(dir).filePath(util::uniqueCopyName(dir, fi.fileName(), true));
         QString err;
-        if (!copyRecursive(src, target, ctx, &err)) {
+        if (!copyItem(src, target, ctx, &err)) {
             if (!ctx.res.canceled)
                 ctx.res.errors << err;
             continue;
@@ -332,9 +416,11 @@ void trash(const Job &job, Ctx &ctx)
     for (const QString &src : job.sources) {
         if (ctx.canceled())
             return;
-        ctx.tick(QFileInfo(src).fileName());
+        ctx.reading(QFileInfo(src).fileName());
         QString inTrash, err;
-        if (!trashItem(src, ctx, &inTrash, &err)) {
+        const bool ok = trashItem(src, ctx, &inTrash, &err);
+        ctx.tick();
+        if (!ok) {
             ctx.res.errors << err;
             continue;
         }
@@ -353,6 +439,7 @@ void replay(const Job &job, Ctx &ctx, bool inverse)
         if (ctx.canceled())
             break;
         Step &s = rec.steps[inverse ? n - 1 - k : k];
+        ctx.reading(QFileInfo(s.to).fileName());
         QString err;
         bool ok = true;
         switch (s.kind) {
@@ -366,7 +453,7 @@ void replay(const Job &job, Ctx &ctx, bool inverse)
                 QString t;
                 ok = trashItem(s.to, ctx, &t, &err);
             } else {
-                ok = copyRecursive(s.from, s.to, ctx, &err);
+                ok = copyItem(s.from, s.to, ctx, &err);
                 if (ok)
                     ctx.res.created << s.to;
             }
@@ -410,6 +497,9 @@ void replay(const Job &job, Ctx &ctx, bool inverse)
             }
             break;
         }
+        if (ctx.res.canceled)
+            break;
+        ctx.tick();
         if (!ok)
             ctx.res.errors << err;
         else
@@ -439,20 +529,36 @@ QString verb(Job::Type t)
     return {};
 }
 
-QFuture<OpResult> start(const Job &job)
+void CurrentItem::set(const QString &name)
 {
-    return QtConcurrent::run([job](QPromise<OpResult> &promise) {
+    QMutexLocker lock(&m_lock);
+    m_name = name;
+}
+
+QString CurrentItem::name() const
+{
+    QMutexLocker lock(&m_lock);
+    return m_name;
+}
+
+QFuture<OpResult> start(const Job &job, std::shared_ptr<CurrentItem> currentItem)
+{
+    return QtConcurrent::run([job, currentItem = std::move(currentItem)](QPromise<OpResult> &promise) {
         OpResult res;
         res.type = job.type;
         res.destDir = job.destDir;
-        int total = 0;
-        if (job.type == Job::Copy || job.type == Job::Duplicate)
-            for (const QString &s : job.sources)
-                total += countFiles(s);
-        else
-            total = qMax<qsizetype>(job.sources.size(), job.record.steps.size());
-        promise.setProgressRange(0, qMax(1, total));
-        Ctx ctx{promise, res, *job.cancel};
+        Ctx ctx{promise, res, *job.cancel, currentItem};
+        if (job.type == Job::Copy || job.type == Job::Duplicate) {
+            for (const QString &source : job.sources) {
+                if (ctx.canceled())
+                    break;
+                ctx.copyTotal += countCopyUnits(source, ctx);
+            }
+            promise.setProgressRange(0, kCopyProgressMax);
+        } else {
+            const int total = qMax<qsizetype>(job.sources.size(), job.record.steps.size());
+            promise.setProgressRange(0, qMax(1, total));
+        }
         switch (job.type) {
         case Job::Copy: transfer(job, ctx, false); break;
         case Job::Move: transfer(job, ctx, true); break;
@@ -462,6 +568,8 @@ QFuture<OpResult> start(const Job &job)
         case Job::Undo: replay(job, ctx, true); break;
         case Job::Redo: replay(job, ctx, false); break;
         }
+        if (!res.canceled && res.errors.isEmpty())
+            promise.setProgressValue(promise.future().progressMaximum());
         promise.addResult(res);
     });
 }

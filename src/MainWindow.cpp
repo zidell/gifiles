@@ -32,6 +32,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFileIconProvider>
 #include <QFormLayout>
 #include <QFutureWatcher>
@@ -49,6 +50,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QScreen>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSlider>
 #include <QSplitter>
@@ -63,12 +65,14 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTimer>
-#include <QTransform>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <QtConcurrent>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include <signal.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -157,7 +161,184 @@ QStringList localPaths(const QList<QUrl> &urls)
     return out;
 }
 
+class ActivityProcess : public QProcess {
+public:
+    explicit ActivityProcess(QObject *parent) : QProcess(parent)
+    {
+#ifndef Q_OS_WIN
+        setChildProcessModifier([] {
+            if (::setpgid(0, 0) < 0)
+                ::_exit(127);
+        });
+#endif
+        connect(this, &QProcess::started, this, [this] {
+#ifdef Q_OS_WIN
+            const HANDLE child = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, DWORD(processId()));
+            if (m_job && (!child || !AssignProcessToJobObject(m_job, child))) {
+                CloseHandle(m_job);
+                m_job = nullptr;
+            }
+            if (child)
+                CloseHandle(child);
+#endif
+            if (m_canceled)
+                stopProcess();
+#ifdef Q_OS_WIN
+            else
+                write("\n"); // release the PowerShell script after joining the job object
+#endif
+        });
+    }
+
+#ifdef Q_OS_WIN
+    ~ActivityProcess() override
+    {
+        if (m_job)
+            CloseHandle(m_job);
+    }
+#endif
+
+    void cancel()
+    {
+        m_canceled = true;
+        if (state() == QProcess::Running)
+            stopProcess();
+    }
+
+    bool cancelRequested() const { return m_canceled; }
+
+private:
+    void stopProcess()
+    {
+#ifdef Q_OS_WIN
+        if (!m_job || !TerminateJobObject(m_job, 1))
+            kill();
+#else
+        const pid_t group = pid_t(processId());
+        if (group <= 0)
+            return;
+        // Ask the whole process group to stop, giving archive tools time to clean up.
+        if (::kill(-group, SIGTERM) != 0)
+            kill();
+        QTimer::singleShot(1000, this, [this, group] {
+            if (state() == QProcess::Running && processId() == group)
+                ::kill(-group, SIGKILL);
+        });
+#endif
+    }
+
+    bool m_canceled = false;
+#ifdef Q_OS_WIN
+    HANDLE m_job = CreateJobObjectW(nullptr, nullptr);
+#endif
+};
+
 } // namespace
+
+class ActivityRow : public QWidget {
+public:
+    static constexpr int Height = 30;
+
+    ActivityRow(const QString &verb, const QString &item, std::function<void()> stop, QWidget *parent)
+        : QWidget(parent), m_item(item)
+    {
+        setObjectName(QStringLiteral("activityRow"));
+        setAttribute(Qt::WA_StyledBackground);
+        setFixedHeight(Height);
+        auto *layout = new QHBoxLayout(this);
+        layout->setContentsMargins(12, 0, 8, 0);
+        layout->setSpacing(8);
+        auto *title = new QLabel(verb, this);
+        title->setTextFormat(Qt::PlainText);
+        title->setObjectName(QStringLiteral("activityTitle"));
+        title->setMaximumWidth(240);
+        title->setToolTip(verb.toHtmlEscaped());
+        layout->addWidget(title);
+        m_detail = new QLabel(item, this);
+        m_detail->setTextFormat(Qt::PlainText);
+        m_detail->setObjectName(QStringLiteral("secondary"));
+        m_detail->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        layout->addWidget(m_detail, 1);
+        m_progress = new QProgressBar(this);
+        m_progress->setAccessibleName(verb);
+        m_progress->setRange(0, 0);
+        m_progress->setTextVisible(false);
+        m_progress->setFixedWidth(116);
+        layout->addWidget(m_progress, 0, Qt::AlignVCenter);
+        m_percent = new QLabel(this);
+        m_percent->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_percent->setMinimumWidth(m_percent->fontMetrics().horizontalAdvance(QStringLiteral("100%")));
+        m_percent->hide();
+        layout->addWidget(m_percent);
+        m_elapsedLabel = new QLabel(this);
+        m_elapsedLabel->setObjectName(QStringLiteral("jobElapsed"));
+        layout->addWidget(m_elapsedLabel);
+        auto *cancel = new QToolButton(this);
+        cancel->setObjectName(QStringLiteral("flat"));
+        cancel->setProperty("activityCancel", true);
+        cancel->setFocusPolicy(Qt::StrongFocus);
+        cancel->setIconSize(QSize(16, 16));
+        cancel->setToolTip(Gifiles::tr("중단"));
+        cancel->setAccessibleName(Gifiles::tr("중단") + QStringLiteral(" · ") + verb);
+        const auto setIcon = [cancel] {
+            cancel->setIcon(Theme::icon(QStringLiteral("close-small"), Theme::colors().secondary, 16));
+        };
+        setIcon();
+        connect(Theme::instance(), &Theme::changed, cancel, setIcon);
+        layout->addWidget(cancel);
+        connect(cancel, &QToolButton::clicked, this, [this, cancel, stop = std::move(stop)] {
+            cancel->setEnabled(false);
+            m_stopping = true;
+            refresh();
+            stop();
+        });
+        m_elapsed.start();
+        auto *timer = new QTimer(this);
+        timer->setInterval(200);
+        connect(timer, &QTimer::timeout, this, [this] { refresh(); });
+        timer->start();
+        refresh();
+    }
+
+    void track(const std::shared_ptr<FileOps::CurrentItem> &item) { m_currentItem = item; }
+    void setRange(int min, int max)
+    {
+        m_progress->setRange(min, max);
+        m_percent->setVisible(max > min);
+        updatePercent();
+    }
+    void setValue(int value)
+    {
+        m_progress->setValue(value);
+        updatePercent();
+    }
+
+private:
+    void updatePercent()
+    {
+        if (m_progress->maximum() > 0)
+            m_percent->setText(QStringLiteral("%1%").arg(qint64(100) * qMax(0, m_progress->value()) / m_progress->maximum()));
+    }
+
+    void refresh()
+    {
+        const QString current = m_currentItem ? m_currentItem->name() : QString();
+        const QString item = current.isEmpty() ? m_item : current;
+        const QString detail = m_stopping ? Gifiles::tr("중단 중… %1").arg(item) : item;
+        m_detail->setToolTip(detail.toHtmlEscaped());
+        m_detail->setText(m_detail->fontMetrics().elidedText(detail, Qt::ElideMiddle, m_detail->width()));
+        m_elapsedLabel->setText(Gifiles::tr("경과 %1").arg(util::elapsedTime(m_elapsed.elapsed())));
+    }
+
+    QString m_item;
+    std::shared_ptr<FileOps::CurrentItem> m_currentItem;
+    QLabel *m_detail;
+    QLabel *m_percent;
+    QLabel *m_elapsedLabel;
+    QProgressBar *m_progress;
+    QElapsedTimer m_elapsed;
+    bool m_stopping = false;
+};
 
 MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWindow(parent)
 {
@@ -337,6 +518,7 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
     rl->setSpacing(0);
     rl->addWidget(m_toolbar);
     rl->addWidget(m_vsplit, 1);
+    rl->addWidget(m_activityPanel);
     rl->addWidget(m_statusStrip);
 
     m_splitter = new QSplitter(Qt::Horizontal, this);
@@ -803,11 +985,6 @@ void MainWindow::refreshIcons()
             a->setIcon(Theme::icon(QString::fromLatin1(glyph), {}, 16));
         a->setIconVisibleInMenu(true);
     }
-    QTransform rot; // a "+" turned 45° is the cancel cross
-    rot.rotate(45);
-    m_cancel->setIcon(QIcon(Theme::icon(QStringLiteral("plus"), Theme::colors().secondary, 16)
-                                .pixmap(QSize(16, 16), devicePixelRatio())
-                                .transformed(rot, Qt::SmoothTransformation)));
 }
 
 void MainWindow::updateToolbarInset()
@@ -896,12 +1073,48 @@ void MainWindow::showEvent(QShowEvent *e)
 
 void MainWindow::showMessage(const QString &text, int ms)
 {
-    m_statusLabel->setText(text);
+    m_statusMessage = text;
     m_messageTimer->start(ms);
+    updateStatus();
+}
+
+ActivityRow *MainWindow::addActivity(const QString &verb, const QString &item, std::function<void()> cancel)
+{
+    auto *row = new ActivityRow(verb, item, std::move(cancel), m_activityPanel->widget());
+    m_activities->addWidget(row);
+    resizeActivities();
+    return row;
+}
+
+void MainWindow::removeActivity(ActivityRow *row)
+{
+    m_activities->removeWidget(row);
+    row->hide();
+    row->deleteLater();
+    resizeActivities();
+}
+
+void MainWindow::resizeActivities()
+{
+    const int count = m_activities->count();
+    m_activityPanel->setFixedHeight(qMin(4, count) * ActivityRow::Height);
+    m_activityPanel->setVisible(count > 0);
 }
 
 void MainWindow::createStatusBar()
 {
+    m_activityPanel = new QScrollArea(this);
+    m_activityPanel->setObjectName(QStringLiteral("activityPanel"));
+    m_activityPanel->setFrameShape(QFrame::NoFrame);
+    m_activityPanel->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_activityPanel->setWidgetResizable(true);
+    auto *rows = new QWidget(m_activityPanel);
+    m_activities = new QVBoxLayout(rows);
+    m_activities->setContentsMargins(0, 0, 0, 0);
+    m_activities->setSpacing(0);
+    m_activities->setSizeConstraint(QLayout::SetMinimumSize);
+    m_activityPanel->setWidget(rows);
+    resizeActivities();
     m_statusStrip = new QWidget(this);
     m_statusStrip->setObjectName(QStringLiteral("statusStrip"));
     m_statusStrip->setAttribute(Qt::WA_StyledBackground);
@@ -912,18 +1125,6 @@ void MainWindow::createStatusBar()
     m_statusLabel = new QLabel(m_statusStrip);
     m_statusLabel->setObjectName(QStringLiteral("secondary"));
     l->addWidget(m_statusLabel, 1);
-    m_progress = new QProgressBar(m_statusStrip);
-    m_progress->setFixedWidth(140);
-    m_progress->setTextVisible(false);
-    m_progress->hide();
-    m_cancel = new QToolButton(m_statusStrip);
-    m_cancel->setObjectName(QStringLiteral("flat"));
-    m_cancel->setToolTip(Gifiles::tr("중단"));
-    m_cancel->hide();
-    connect(m_cancel, &QToolButton::clicked, this, [this] {
-        for (const auto &c : std::as_const(m_jobCancels))
-            c->store(true);
-    });
     m_iconSlider = new QSlider(Qt::Horizontal, m_statusStrip);
     m_iconSlider->setRange(32, 256);
     m_iconSlider->setValue(Settings::instance()->value(Settings::IconSize).toInt());
@@ -933,17 +1134,6 @@ void MainWindow::createStatusBar()
         tab()->setIconSize(v, true); // remembered for this folder
         Settings::instance()->setValue(Settings::IconSize, v); // default for new tabs
     });
-    m_jobElapsedLabel = new QLabel(m_statusStrip);
-    m_jobElapsedLabel->setObjectName(QStringLiteral("jobElapsed"));
-    m_jobElapsedLabel->hide();
-    m_jobElapsedTimer = new QTimer(this);
-    m_jobElapsedTimer->setInterval(1000);
-    connect(m_jobElapsedTimer, &QTimer::timeout, this, [this] {
-        m_jobElapsedLabel->setText(Gifiles::tr("경과 %1").arg(util::elapsedTime(m_jobElapsed.elapsed())));
-    });
-    l->addWidget(m_jobElapsedLabel);
-    l->addWidget(m_progress);
-    l->addWidget(m_cancel);
     l->addWidget(m_iconSlider);
     m_messageTimer = new QTimer(this);
     m_messageTimer->setSingleShot(true);
@@ -1154,18 +1344,18 @@ void MainWindow::runCommandNow(const QVariantMap &command, const QStringList &pa
         runQuietly(label, line, paths.isEmpty() ? dir : QFileInfo(paths.first()).absolutePath());
 }
 
-// A command with terminal = false runs in the shell without a terminal; the list shows what it
-// made (the folder watcher), and only a failure is reported, with what the command printed.
+// A command with terminal = false runs in the shell without a terminal. The status strip tracks
+// the process, and the list selects its new items after it completes.
 void MainWindow::runQuietly(const QString &label, const QString &command, const QString &dir)
 {
-    auto *proc = new QProcess(this);
+    auto *proc = new ActivityProcess(this);
     proc->setWorkingDirectory(dir);
     proc->setProcessChannelMode(QProcess::MergedChannels);
     const QString shell = TerminalLauncher::defaultShell();
 #ifdef Q_OS_WIN
-    // -EncodedCommand (UTF-16, base64): no command-line quoting to get wrong; stop at the first
-    // error so a failure gives a non-zero exit code; UTF-8 output for the report.
-    const QString script = QStringLiteral("$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ") + command;
+    // Wait for the parent before running the script so descendants inherit its job object.
+    const QString script = QStringLiteral("[void][Console]::ReadLine(); $ErrorActionPreference = 'Stop'; "
+                                          "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ") + command;
     const QByteArray utf16(reinterpret_cast<const char *>(script.utf16()), script.size() * 2);
     proc->setProgram(shell);
     proc->setArguments({QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-EncodedCommand"),
@@ -1174,10 +1364,13 @@ void MainWindow::runQuietly(const QString &label, const QString &command, const 
     proc->setProgram(shell);
     proc->setArguments({QStringLiteral("-l"), QStringLiteral("-c"), command}); // login: the user's PATH
 #endif
-    showMessage(Gifiles::tr("'%1' 실행 중…").arg(label), 60000);
-    // What it creates in the folder (the new folder, the archive) gets selected afterwards.
-    const QDir::Filters all = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
-    const QStringList before = QDir(dir).entryList(all);
+    auto *row = addActivity(Gifiles::tr("'%1' 실행 중…").arg(label), QFileInfo(dir).fileName(), [proc] { proc->cancel(); });
+    const auto finish = [this, proc, row, label] {
+        removeActivity(row);
+        if (proc->cancelRequested())
+            showMessage(Gifiles::tr("%1 중단됨").arg(label), 4000);
+        proc->deleteLater();
+    };
     auto report = [this, label, command](const QString &why, const QString &output) {
         showMessage(Gifiles::tr("'%1' 실패").arg(label), 5000);
         auto *box = new QMessageBox(QMessageBox::Warning, Gifiles::tr("'%1' 실패").arg(label), why, QMessageBox::Ok, this);
@@ -1186,29 +1379,59 @@ void MainWindow::runQuietly(const QString &label, const QString &command, const 
         box->setDetailedText(command);
         box->open();
     };
-    connect(proc, &QProcess::finished, this, [this, proc, label, report, dir, all, before](int code, QProcess::ExitStatus status) {
-        const QString out = QString::fromUtf8(proc->readAll()).trimmed();
-        proc->deleteLater();
-        Log::write("command", QStringLiteral("%1 finished, exit %2").arg(label).arg(code));
-        if (status == QProcess::NormalExit && code == 0) {
-            showMessage(Gifiles::tr("'%1' 완료").arg(label), 3000);
-            QStringList made;
-            for (const QString &name : QDir(dir).entryList(all))
-                if (!before.contains(name))
-                    made << QDir(dir).filePath(name);
-            if (!made.isEmpty() && QDir(tab()->path()) == QDir(dir))
-                tab()->selectPaths(made);
-        } else
-            report(Gifiles::tr("명령이 오류로 끝났습니다 (종료 코드 %1).").arg(code), out);
-    });
-    connect(proc, &QProcess::errorOccurred, this, [proc, label, shell, report](QProcess::ProcessError e) {
+    connect(proc, &QProcess::errorOccurred, this, [proc, label, shell, report, finish](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart)
             return;
         Log::write("command", QStringLiteral("%1: cannot start %2").arg(label, shell));
-        report(Gifiles::tr("셸을 시작하지 못했습니다: %1").arg(shell), QString());
-        proc->deleteLater();
+        if (!proc->cancelRequested())
+            report(Gifiles::tr("셸을 시작하지 못했습니다: %1").arg(shell), QString());
+        finish();
     });
-    proc->start();
+    // Compare directory snapshots off the GUI thread, including on remote mounts.
+    const auto directoryEntries = [dir] {
+        const QDir::Filters all = QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot;
+        return QDir(dir).entryList(all);
+    };
+    auto *initial = new QFutureWatcher<QStringList>(this);
+    connect(initial, &QFutureWatcher<QStringList>::finished, this, [this, initial, proc, label, report, finish, dir, directoryEntries] {
+        const QStringList before = initial->result();
+        initial->deleteLater();
+        if (proc->cancelRequested()) {
+            finish();
+            return;
+        }
+        connect(proc, &QProcess::finished, this,
+                [this, proc, label, report, finish, dir, directoryEntries, before](int code, QProcess::ExitStatus status) {
+            const QString out = QString::fromUtf8(proc->readAll()).trimmed();
+            const bool canceled = proc->cancelRequested();
+            finish();
+            Log::write("command", QStringLiteral("%1 finished, exit %2").arg(label).arg(code));
+            if (canceled)
+                return;
+            if (status != QProcess::NormalExit || code != 0) {
+                report(Gifiles::tr("명령이 오류로 끝났습니다 (종료 코드 %1).").arg(code), out);
+                return;
+            }
+            showMessage(Gifiles::tr("'%1' 완료").arg(label), 3000);
+            auto *after = new QFutureWatcher<QStringList>(this);
+            connect(after, &QFutureWatcher<QStringList>::finished, this, [this, after, dir, before] {
+                const QStringList entries = after->result();
+                after->deleteLater();
+                if (!tab() || QDir(tab()->path()) != QDir(dir))
+                    return;
+                const QSet<QString> oldNames(before.begin(), before.end());
+                QStringList made;
+                for (const QString &name : entries)
+                    if (!oldNames.contains(name))
+                        made << QDir(dir).filePath(name);
+                if (!made.isEmpty())
+                    tab()->selectPaths(made);
+            });
+            after->setFuture(QtConcurrent::run(directoryEntries));
+        });
+        proc->start();
+    });
+    initial->setFuture(QtConcurrent::run(directoryEntries));
 }
 
 // Finder's 추출: whatever of Gifiles is on the drive leaves it first (browser tabs of every window go
@@ -1823,8 +2046,12 @@ void MainWindow::updateNav()
 void MainWindow::updateStatus()
 {
     BrowserTab *t = tab();
-    if (!t || m_runningJobs > 0)
+    if (!t)
         return;
+    if (m_messageTimer->isActive()) {
+        m_statusLabel->setText(m_statusMessage);
+        return;
+    }
     const int n = t->itemCount();
     const int sel = t->selectedPaths().size();
     QString s = Gifiles::tr("%1개 항목").arg(n);
@@ -2134,31 +2361,17 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
     auto *watcher = new QFutureWatcher<OpResult>(this);
     const QString verb = FileOps::verb(job.type);
     Log::write("job", QStringLiteral("start %1: %2 → %3").arg(verb, job.sources.join(QStringLiteral(", ")), job.destDir));
-    if (++m_runningJobs == 1) {
-        m_jobElapsed.start();
-        m_jobElapsedLabel->setText(Gifiles::tr("경과 %1").arg(util::elapsedTime(0)));
-        m_jobElapsedLabel->show();
-        m_jobElapsedTimer->start();
-    }
-    m_progress->setRange(0, 0);
-    m_progress->setValue(0);
-    m_progress->show();
-    m_cancel->show();
-    m_statusLabel->setText(Gifiles::tr("%1 중…").arg(verb));
-    m_jobCancels << job.cancel;
-    connect(watcher, &QFutureWatcher<OpResult>::progressRangeChanged, m_progress, &QProgressBar::setRange);
-    connect(watcher, &QFutureWatcher<OpResult>::progressValueChanged, m_progress, &QProgressBar::setValue);
-    connect(watcher, &QFutureWatcher<OpResult>::progressTextChanged, this, [this, verb](const QString &t) {
-        m_statusLabel->setText(Gifiles::tr("%1 중… %2").arg(verb, t));
-    });
-    connect(watcher, &QFutureWatcher<OpResult>::finished, this, [this, watcher, selectAfter, cancel = job.cancel] {
+    ++m_runningJobs;
+    const QString item = job.sources.isEmpty() ? QString() : QFileInfo(job.sources.first()).fileName();
+    auto *row = addActivity(verb, item, [cancel = job.cancel] { cancel->store(true); });
+    auto currentItem = std::make_shared<FileOps::CurrentItem>();
+    row->track(currentItem);
+    connect(watcher, &QFutureWatcher<OpResult>::progressRangeChanged, row, &ActivityRow::setRange);
+    connect(watcher, &QFutureWatcher<OpResult>::progressValueChanged, row, &ActivityRow::setValue);
+    connect(watcher, &QFutureWatcher<OpResult>::finished, this, [this, watcher, row, selectAfter] {
         watcher->deleteLater();
-        m_jobCancels.removeOne(cancel);
+        removeActivity(row);
         if (--m_runningJobs == 0) {
-            m_progress->hide();
-            m_jobElapsedTimer->stop();
-            m_jobElapsedLabel->hide();
-            m_cancel->hide();
             if (!m_deferredUndo.isEmpty()) // after this job's record is in (queued past this handler)
                 QTimer::singleShot(0, this, [this] {
                     if (m_runningJobs == 0 && !m_deferredUndo.isEmpty())
@@ -2211,7 +2424,7 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
             box->open();
         }
     });
-    watcher->setFuture(FileOps::start(job));
+    watcher->setFuture(FileOps::start(job, std::move(currentItem)));
 }
 
 // ---------------------------------------------------------------------------

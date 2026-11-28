@@ -304,6 +304,10 @@ Windows: Gifiles.exe の隣、Linux AppImage: --appimage-extract 後の squashfs
         <translation>コマンドがエラーで終了しました (終了コード %1)。</translation>
     </message>
     <message>
+        <source>중단 중… %1</source>
+        <translation>中止中… %1</translation>
+    </message>
+    <message>
         <source>&apos;%1&apos; 추출 중…</source>
         <translation>「%1」を取り出し中…</translation>
     </message>
@@ -432,14 +436,6 @@ Windows: Gifiles.exe の隣、Linux AppImage: --appimage-extract 後の squashfs
     <message>
         <source>나머지 %1개 항목에도 적용</source>
         <translation>残りの %1 項目にも適用</translation>
-    </message>
-    <message>
-        <source>%1 중…</source>
-        <translation>%1中…</translation>
-    </message>
-    <message>
-        <source>%1 중… %2</source>
-        <translation>%1中… %2</translation>
     </message>
     <message>
         <source>%1 중단됨</source>

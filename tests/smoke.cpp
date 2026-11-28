@@ -57,6 +57,7 @@
 #include <QTreeView>
 #include <QPainter>
 #include <QProcess>
+#include <QProgressBar>
 #include <QScreen>
 #include <QSysInfo>
 #include <QStyleOptionMenuItem>
@@ -3672,6 +3673,79 @@ private slots:
         QTest::keyClick(panel->queryEdit(), Qt::Key_Escape);
     }
 
+    void quietCommandStatusSurvivesSelectionChange()
+    {
+        QVERIFY(QDir().mkpath(p("quiet-status")));
+        const QString dir = p("quiet-status");
+        const QString gate = dir + QStringLiteral("/wait");
+        write("quiet-status/wait", "");
+        write("quiet-status/input", "");
+        const auto cleanup = qScopeGuard([this, dir, gate] {
+            QFile::remove(gate);
+            tab()->navigate(m_tmp.path());
+            QDir(dir).removeRecursively();
+        });
+        tab()->navigate(dir);
+        auto *panel = m_win->findChild<QWidget *>(QStringLiteral("activityPanel"));
+        auto *strip = m_win->findChild<QWidget *>(QStringLiteral("statusStrip"));
+        QVERIFY(panel && strip);
+        auto *status = strip->findChild<QLabel *>(QStringLiteral("secondary"));
+        QVERIFY(status);
+        const QString name = QStringLiteral("진행 표시 검사");
+        const QVariantMap command{{QStringLiteral("label"), name}, {QStringLiteral("terminal"), false},
+#ifdef Q_OS_WIN
+                                  {QStringLiteral("command"), QStringLiteral("for ($i = 0; $i -lt 200 -and (Test-Path -LiteralPath wait); $i++) { Start-Sleep -Milliseconds 100 }; Write-Output done")}};
+#else
+                                  {QStringLiteral("command"), QStringLiteral("i=0; while [ -e wait ] && [ \"$i\" -lt 200 ]; do sleep 0.1; i=$((i+1)); done")}};
+#endif
+        m_win->runSelectionCommand(command, {dir + QStringLiteral("/input")});
+        QTRY_VERIFY(panel->isVisible());
+        auto *progress = panel->findChild<QProgressBar *>();
+        auto *elapsed = panel->findChild<QLabel *>(QStringLiteral("jobElapsed"));
+        auto *title = panel->findChild<QLabel *>(QStringLiteral("activityTitle"));
+        QVERIFY(progress && elapsed && title);
+        QCOMPARE(progress->minimum(), 0);
+        QCOMPARE(progress->maximum(), 0);
+        QVERIFY(elapsed->isVisible());
+        tab()->selectPaths({dir + QStringLiteral("/input")});
+        QTRY_COMPARE(tab()->selectedPaths().size(), 1);
+        QCOMPARE(title->text(), QStringLiteral("'%1' 실행 중…").arg(name));
+        shot(QStringLiteral("quiet-command-running"), panel);
+        QVERIFY(QFile::remove(gate));
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->isVisible(), 20000);
+        QCOMPARE(status->text(), QStringLiteral("'%1' 완료").arg(name));
+    }
+
+    void quietCommandCanBeStopped()
+    {
+        QVERIFY(QDir().mkpath(p("quiet-stop")));
+        write("quiet-stop/input", "");
+        const auto cleanup = qScopeGuard([this] {
+            tab()->navigate(m_tmp.path());
+            QDir(p("quiet-stop")).removeRecursively();
+        });
+        tab()->navigate(p("quiet-stop"));
+        const QVariantMap command{{QStringLiteral("label"), QStringLiteral("중단 검사")}, {QStringLiteral("terminal"), false},
+#ifdef Q_OS_WIN
+                                  {QStringLiteral("command"), QStringLiteral("New-Item started | Out-Null; Start-Sleep -Seconds 3; New-Item done | Out-Null")}};
+#else
+                                  {QStringLiteral("command"), QStringLiteral("sh -c 'touch started; sleep 3; touch done' & wait")}};
+#endif
+        m_win->runSelectionCommand(command, {p("quiet-stop/input")});
+        auto *panel = m_win->findChild<QWidget *>(QStringLiteral("activityPanel"));
+        QVERIFY(panel);
+        QTRY_VERIFY(QFileInfo::exists(p("quiet-stop/started")));
+        QToolButton *stop = nullptr;
+        for (auto *button : panel->findChildren<QToolButton *>())
+            if (button->property("activityCancel").toBool())
+                stop = button;
+        QVERIFY(stop && stop->isVisible());
+        stop->click();
+        QTRY_VERIFY_WITH_TIMEOUT(panel->isHidden(), 2000);
+        QTest::qWait(3000);
+        QVERIFY(!QFileInfo::exists(p("quiet-stop/done")));
+    }
+
     // A "선택한 항목들…" command run quietly (terminal = false) that fails says so, with what it printed;
     // one that can't even start (a shell that doesn't exist) too. Nothing is selected then.
     void quietCommandFailureIsReported()
@@ -3697,6 +3771,7 @@ private slots:
         m_win->runSelectionCommand(failing, tab()->selectedPaths());
         QTRY_VERIFY_WITH_TIMEOUT((box = shown()), 20000);
         QVERIFY2(box->text().contains(QStringLiteral("3")), qPrintable(box->text()));
+        QVERIFY(m_win->findChild<QWidget *>(QStringLiteral("activityPanel"))->isHidden());
         QVERIFY(box->informativeText().contains(QStringLiteral("went wrong")));
         QCOMPARE(box->detailedText(), TerminalWidget::expandCommand(failing.value(QStringLiteral("command")).toString(), tab()->selectedPaths(), QString(), tab()->path()));
         box->close();
@@ -3707,6 +3782,7 @@ private slots:
         m_win->runSelectionCommand(failing, tab()->selectedPaths());
         QTRY_VERIFY_WITH_TIMEOUT((box = shown()), 20000);
         QVERIFY2(box->text().contains(QStringLiteral("/no/such/shell")), qPrintable(box->text()));
+        QVERIFY(m_win->findChild<QWidget *>(QStringLiteral("activityPanel"))->isHidden());
         box->close();
         QTRY_VERIFY(!box);
 #endif
@@ -3762,9 +3838,8 @@ private slots:
         QTRY_COMPARE(QGuiApplication::queryKeyboardModifiers(), Qt::NoModifier);
     }
 
-    // 중단 in the status bar stops every running job (two copies at once here; it used to stop only the
-    // last one started), and nothing is left half-copied.
-    void cancelStopsEveryRunningJob()
+    // Each operation has its own stop button and its own progress row.
+    void cancelStopsOnlyItsOwnJob()
     {
         const auto restore = qScopeGuard([this] {
             tab()->navigate(m_tmp.path());
@@ -3778,11 +3853,15 @@ private slots:
         tab()->navigate(p("jobs"));
         tab()->setMode(BrowserTab::List, true);
         QTRY_COMPARE(tab()->itemCount(), 3);
-        QToolButton *cancel = nullptr;
-        for (QToolButton *b : m_win->findChildren<QToolButton *>())
-            if (b->toolTip() == Gifiles::tr("중단"))
-                cancel = b;
-        QVERIFY(cancel && !cancel->isVisible());
+        auto *panel = m_win->findChild<QWidget *>(QStringLiteral("activityPanel"));
+        QVERIFY(panel && panel->isHidden());
+        const auto stops = [panel] {
+            QList<QToolButton *> buttons;
+            for (auto *button : panel->findChildren<QToolButton *>())
+                if (button->isVisible() && button->property("activityCancel").toBool())
+                    buttons.append(button);
+            return buttons;
+        };
         tab()->selectPaths({p("jobs/big")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 1);
         tab()->focusView();
@@ -3793,16 +3872,17 @@ private slots:
             tab()->focusView();
             key(Qt::Key_V, Qt::ControlModifier);
         }
-        QTRY_VERIFY(cancel->isVisible());
-        auto *elapsed = m_win->findChild<QLabel *>(QStringLiteral("jobElapsed"));
+        QTRY_COMPARE(stops().size(), 2);
+        const auto buttons = stops();
+        auto *elapsed = panel->findChild<QLabel *>(QStringLiteral("jobElapsed"));
         QVERIFY(elapsed && elapsed->isVisible());
         QVERIFY(elapsed->text().startsWith(QStringLiteral("경과 ")));
-        cancel->click();
-        QTRY_VERIFY_WITH_TIMEOUT(!cancel->isVisible(), 20000); // both jobs are over
-        QVERIFY(elapsed->isHidden());
-        // A folder copy stopped half-way is taken away again: neither copy is left incomplete.
-        QTRY_VERIFY(!QDir(p("jobs/one/big")).exists());
-        QTRY_VERIFY(!QDir(p("jobs/two/big")).exists());
+        buttons.first()->click();
+        QVERIFY(!buttons.first()->isEnabled());
+        QVERIFY(buttons.last()->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(!panel->isVisible(), 20000);
+        QVERIFY(!QDir(p("jobs/one/big")).exists());
+        QCOMPARE(QDir(p("jobs/two/big")).entryList(QDir::Files).size(), 4000);
         QCOMPARE(QDir(p("jobs/big")).entryList(QDir::Files).size(), 4000); // the source is whole
     }
 
