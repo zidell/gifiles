@@ -127,7 +127,8 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   when browsing other tabs. Ctrl+C or × requests cancellation (a Unix process group, a Windows job object,
   or a FileOps cancellation flag). Interactive task terminals take ordinary input, including Ctrl+C,
   and their × sends Ctrl+C. Selection commands close their task tab on success and leave failures for inspection;
-  file jobs close their task tab whenever the job finishes, including failure and cancellation (details remain in the status message and debug log).
+  file jobs close their task tab whenever the job finishes, including failure and cancellation. A failure opens a warning with the first
+  reason visible and all reasons in its details; it also remains in the status message and debug log.
   Copy/duplicate show byte-weighted progress and stage unpublished output in the destination directory.
   Successful commands select the new items they created.
   Placeholders are filled by `TerminalWidget::expandCommand`, every value quoted by `TerminalWidget::quoteWord`

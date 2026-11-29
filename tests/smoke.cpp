@@ -3968,6 +3968,32 @@ private slots:
         QCOMPARE(QDir(p("jobs/big")).entryList(QDir::Files).size(), 4000); // the source is whole
     }
 
+    void failedFileJobClosesTabAndAlertsReason()
+    {
+        const auto restore = qScopeGuard([this] {
+            tab()->navigate(m_tmp.path());
+            QDir(p("failed-job")).removeRecursively();
+        });
+        QVERIFY(makeFixture(QStringLiteral("failed-job")));
+        QVERIFY(QDir().mkpath(p("failed-job/source/inside")));
+        tab()->navigate(p("failed-job"));
+        QTRY_COMPARE(tab()->itemCount(), 1);
+        tab()->selectPaths({p("failed-job/source")});
+        tab()->focusView();
+        key(Qt::Key_X, Qt::ControlModifier);
+        tab()->navigate(p("failed-job/source/inside"));
+        QTRY_COMPARE(tab()->path(), p("failed-job/source/inside"));
+        tab()->focusView();
+        key(Qt::Key_V, Qt::ControlModifier); // moving a folder into itself fails in FileOps
+
+        QPointer<QMessageBox> box;
+        QTRY_VERIFY((box = m_win->findChild<QMessageBox *>(QStringLiteral("fileJobError"))) && box->isVisible());
+        QVERIFY(box->text().contains(QStringLiteral("처리하지 못했습니다")));
+        QVERIFY(box->informativeText().contains(QStringLiteral("자기 자신 안으로 옮길 수 없습니다")));
+        QTRY_VERIFY(!m_win->findChild<QPlainTextEdit *>(QStringLiteral("taskTerminal")));
+        box->accept();
+    }
+
     // List keys and mouse beyond the basics: ⌘⌥→ unfolds a folder with everything inside it (folders
     // not read yet too), ⌘⌥← folds it all again (⌥← / ⌥→ alone move between the panes); ⌘A selects all; a double click enters a folder; a right
     // click selects the item under it (on empty space: nothing); after ⌘⌫ the next item is selected

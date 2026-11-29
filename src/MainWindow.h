@@ -66,6 +66,7 @@ private:
     void refreshIcons();
     void updateToolbarInset();
     void showMessage(const QString &text, int ms);
+    void showFileJobError(const QString &title, const QString &summary, const QStringList &details = {});
     TaskTerminal *addTask(const QString &title, const QStringList &details, std::function<void()> cancel);
     void showTask(QWidget *task);
     static bool stopTask(QWidget *task);

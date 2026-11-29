@@ -1142,6 +1142,19 @@ void MainWindow::showMessage(const QString &text, int ms)
     updateStatus();
 }
 
+void MainWindow::showFileJobError(const QString &title, const QString &summary, const QStringList &details)
+{
+    auto *box = new QMessageBox(QMessageBox::Warning, title, summary, QMessageBox::Ok, this);
+    box->setObjectName(QStringLiteral("fileJobError"));
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    if (!details.isEmpty()) {
+        box->setInformativeText(details.first());
+        if (details.size() > 1)
+            box->setDetailedText(details.join(QLatin1Char('\n')));
+    }
+    box->open();
+}
+
 TaskTerminal *MainWindow::addTask(const QString &title, const QStringList &details, std::function<void()> cancel)
 {
     auto *task = new TaskTerminal(title, details, std::move(cancel), m_termStacks);
@@ -2576,8 +2589,10 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
                 });
         }
         if (watcher->future().resultCount() == 0) {
-            task->complete(Gifiles::tr("작업 결과를 받지 못했습니다."));
+            const QString error = Gifiles::tr("작업 결과를 받지 못했습니다.");
+            task->complete(error);
             closeTask(task);
+            showFileJobError(verb, error);
             return;
         }
         const OpResult r = watcher->result();
@@ -2619,7 +2634,9 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
         } else if (!r.errors.isEmpty()) {
             qWarning().noquote() << "file operation errors:" << r.errors;
             task->complete(r.errors.join(QLatin1Char('\n')));
-            showMessage(Gifiles::tr("일부 항목을 처리하지 못했습니다."), 4000);
+            const QString summary = Gifiles::tr("일부 항목을 처리하지 못했습니다.");
+            showMessage(summary, 4000);
+            showFileJobError(verb, summary, r.errors);
         } else {
             task->complete(Gifiles::tr("'%1' 완료").arg(verb));
         }
