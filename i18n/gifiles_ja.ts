@@ -884,6 +884,12 @@ color に &quot;#RRGGBB&quot; の色を書きます。拡張子は大文字小�
         <translation>cd {dir} &amp;&amp; f=&apos;アーカイブ.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;アーカイブ $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</translation>
     </message>
     <message>
+        <source>사용자가 창 크기를 정하기 전, 퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 시작할지. 화면의 90%를 넘으면 거기에 맞춥니다.
+창 크기를 한 번 바꾸면 이후에는 실제 창 크기를 기억하고 작은 원본도 그 창에 맞게 확대합니다.</source>
+        <translation>ユーザーがウインドウサイズを決める前に、クイックルック（Space）で画像・動画を元のサイズの何%で開始するかを指定します。画面の90%を超える場合は、その範囲に収めます。
+一度ウインドウサイズを変更すると、以後は実際のサイズを記憶し、小さい原本もそのウインドウに合わせて拡大します。</translation>
+    </message>
+    <message>
         <source>%1: true 또는 false여야 합니다</source>
         <translation>%1: true または false である必要があります</translation>
     </message>
@@ -1226,12 +1232,6 @@ color に &quot;#RRGGBB&quot; の色を書きます。拡張子は大文字小�
 앱이 기본 색을 바꾸면 그대로 따라갑니다. 바꾸려면 #을 지우고 고치세요. []는 색 없음.</source>
         <translation>コメントアウトされている間 (行頭の #) はアプリの既定の色 (Mdir III の色: 実行ファイルは黄緑、バッチファイルは黄、圧縮ファイルはマゼンタ、文書は青緑など) に従い、
 アプリが既定の色を変えてもそれに従います。変えるには # を消して編集します。[] は色なし。</translation>
-    </message>
-    <message>
-        <source>퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 띄울지. 화면의 90%를 넘으면 거기에 맞춥니다.
-퀵 뷰어가 열린 채 + / − (⌘+ / ⌘−)로 바꾸거나 창 크기를 끌어 바꾸면 그때의 원본 대비 비율을 기억합니다.</source>
-        <translation>クイックルック(Space)で画像・動画を元のサイズの何%で表示するか。画面の90%を超える場合はそれに合わせます。
-クイックルックを開いたまま + / − (⌘+ / ⌘−) で変えるか、ウインドウのサイズをドラッグで変えると、そのときの元のサイズに対する比率を記憶します。</translation>
     </message>
     <message>
         <source>퀵 뷰어(Space)에서 텍스트·문서·PDF 등 이미지·영상·소리가 아닌 파일의 글자 크기와 창 크기 (기본 크기의 %).

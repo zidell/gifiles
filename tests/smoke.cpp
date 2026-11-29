@@ -1336,6 +1336,15 @@ private slots:
 
     void quickLookShowsNaturalSizeAndResizes()
     {
+        QSettings state;
+        const QVariant oldQuickLookSize = state.value(QStringLiteral("quickLook/size"));
+        state.remove(QStringLiteral("quickLook/size"));
+        const auto restoreSize = qScopeGuard([&state, oldQuickLookSize] {
+            if (oldQuickLookSize.isValid())
+                state.setValue(QStringLiteral("quickLook/size"), oldQuickLookSize);
+            else
+                state.remove(QStringLiteral("quickLook/size"));
+        });
         QDir().mkpath(p(QStringLiteral("zoom")));
         QImage small(120, 80, QImage::Format_RGB32);
         small.fill(Qt::darkCyan);
@@ -1372,23 +1381,32 @@ private slots:
         QTRY_VERIFY(!qobject_cast<QLabel *>(area->widget())->pixmap().isNull()); // decoded
         QCOMPARE(ql->size(), shownAt);
         QVERIFY(!area->isZoomable()); // already 100%: no magnifier
-        // + / − resize it, and the size is remembered for the next image.
+        const auto fillsWindow = [area] {
+            return qAbs(area->widget()->width() - area->maximumViewportSize().width()) <= 1 ||
+                   qAbs(area->widget()->height() - area->maximumViewportSize().height()) <= 1;
+        };
+        // + / − resize it. Once the user chooses a window, even this small image fills it.
         QTest::keyClick(ql, Qt::Key_Equal); // +
-        QTRY_COMPARE(area->widget()->size(), QSize(150, 100));
+        QTRY_VERIFY(ql->width() > shownAt.width());
+        QTRY_VERIFY(fillsWindow());
         QCOMPARE(Settings::instance()->value(Settings::QuickLookScale).toInt(), 125);
+        const QSize onceLarger = ql->size();
         QTest::keyClick(ql, Qt::Key_Equal, Qt::ControlModifier); // ⌘+ too
-        QTRY_COMPARE(area->widget()->size(), QSize(186, 124)); // 155% (steps round to 5%)
+        QTRY_VERIFY(ql->width() > onceLarger.width());
+        QTRY_VERIFY(fillsWindow());
         QTest::keyClick(ql, Qt::Key_Minus, Qt::ControlModifier); // ⌘−
         QTest::keyClick(ql, Qt::Key_Minus);
-        QTRY_COMPARE(area->widget()->size(), QSize(120, 80));
+        QTRY_VERIFY(qAbs(ql->width() - shownAt.width()) <= 2);
+        QTRY_VERIFY(qAbs(ql->height() - shownAt.height()) <= 2);
+        QTRY_VERIFY(fillsWindow());
         QCOMPARE(Settings::instance()->value(Settings::QuickLookScale).toInt(), 100);
 
-        // A wider-than-screen image is shrunk to 90% of the screen width; a click shows 100%.
+        // A wider-than-screen image is shrunk into the chosen window; a click shows 100%.
         // (an earlier test may have left the sort descending)
         QTest::keyClick(ql, tab()->view()->currentIndex().row() == 0 ? Qt::Key_Down : Qt::Key_Up);
         QTRY_COMPARE(ql->preview()->path(), p(QStringLiteral("zoom/wide.png")));
         QTRY_COMPARE(area->naturalSize(), big.size());
-        QTRY_VERIFY(area->widget()->width() <= avail.width() * 9 / 10 + 1);
+        QTRY_VERIFY(fillsWindow());
         QVERIFY(ql->width() <= avail.width());
         QVERIFY(area->isZoomable());
         QTest::mouseClick(area->widget(), Qt::LeftButton, {}, area->widget()->rect().center());
@@ -1963,7 +1981,9 @@ private slots:
         ql = open(QStringLiteral("b.png"));
         QVERIFY(ql);
         QTRY_COMPARE(ql->size(), imageWindow);
-        QTRY_COMPARE(area->widget()->size(), QSize(150, 150));
+        QTRY_VERIFY(area->widget()->width() > 150); // a small next image grows to fill the chosen window
+        QTRY_VERIFY(qAbs(area->widget()->width() - area->maximumViewportSize().width()) <= 1 ||
+                    qAbs(area->widget()->height() - area->maximumViewportSize().height()) <= 1);
         closeIt(ql);
 
         // A document inherits the same window. Dragging it changes the shared window size, not text.

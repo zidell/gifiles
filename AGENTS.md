@@ -289,7 +289,8 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   remembered scale (config.toml `preview.quick_look_scale`, 100% by default), capped at 90% of the
   monitor **the browser window is on** (never the panel's own `screen()`), along the side that
   reaches the edge first. Afterwards the window stays fixed and each new image/video is fitted
-  inside it up to that scale (`ZoomArea::setFitLimit`); + / − or ⌘+ / ⌘− change both in 5% steps.
+  as large as possible inside it, enlarging small originals too (`ZoomArea::setFitLimit`); + / − or
+  ⌘+ / ⌘− change the window in 5% steps.
   A click toggles 100% (magnifier cursor shows
   the direction; cursors are reset when the window hides — macOS kept the magnifier). The details
   line shows the resolution. No open/close animation.

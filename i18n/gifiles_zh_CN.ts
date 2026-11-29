@@ -884,6 +884,12 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
         <translation>cd {dir} &amp;&amp; f=&apos;归档.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;归档 $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</translation>
     </message>
     <message>
+        <source>사용자가 창 크기를 정하기 전, 퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 시작할지. 화면의 90%를 넘으면 거기에 맞춥니다.
+창 크기를 한 번 바꾸면 이후에는 실제 창 크기를 기억하고 작은 원본도 그 창에 맞게 확대합니다.</source>
+        <translation>在用户设定窗口大小之前，指定快速查看（Space）中的图片和视频以原始大小的百分之几开始显示。超过屏幕的 90% 时会缩放到该范围内。
+窗口大小一旦更改，之后会记住实际窗口大小，并将较小的原图放大以适配窗口。</translation>
+    </message>
+    <message>
         <source>%1: true 또는 false여야 합니다</source>
         <translation>%1：必须为 true 或 false</translation>
     </message>
@@ -1226,12 +1232,6 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
 앱이 기본 색을 바꾸면 그대로 따라갑니다. 바꾸려면 #을 지우고 고치세요. []는 색 없음.</source>
         <translation>处于注释状态时 (行首的 #) 使用应用的默认颜色 (Mdir III 的颜色: 可执行文件黄绿、批处理文件黄色、压缩文件品红、文档青色等),
 应用更改默认颜色时也随之更新。要更改,请删除 # 后编辑。[] 表示不着色。</translation>
-    </message>
-    <message>
-        <source>퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 띄울지. 화면의 90%를 넘으면 거기에 맞춥니다.
-퀵 뷰어가 열린 채 + / − (⌘+ / ⌘−)로 바꾸거나 창 크기를 끌어 바꾸면 그때의 원본 대비 비율을 기억합니다.</source>
-        <translation>快速查看(Space)中以原始大小的百分之几显示图片和视频。超过屏幕的 90% 时按其缩放。
-快速查看打开时用 + / − (⌘+ / ⌘−) 调整,或拖动窗口大小,会记住当时相对原始大小的比例。</translation>
     </message>
     <message>
         <source>퀵 뷰어(Space)에서 텍스트·문서·PDF 등 이미지·영상·소리가 아닌 파일의 글자 크기와 창 크기 (기본 크기의 %).

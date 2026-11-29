@@ -885,6 +885,12 @@ Desktop, Documents and Downloads are included only after you have opened them in
         <translation>cd {dir} &amp;&amp; f=&apos;Archive.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;Archive $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</translation>
     </message>
     <message>
+        <source>사용자가 창 크기를 정하기 전, 퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 시작할지. 화면의 90%를 넘으면 거기에 맞춥니다.
+창 크기를 한 번 바꾸면 이후에는 실제 창 크기를 기억하고 작은 원본도 그 창에 맞게 확대합니다.</source>
+        <translation>Before the user chooses a window size, the initial size of images and videos in Quick Look (Space), as a percentage of their original size. Content larger than 90% of the screen is fitted to that limit.
+After the window is resized once, its actual size is remembered and small originals are enlarged to fit it.</translation>
+    </message>
+    <message>
         <source>%1: true 또는 false여야 합니다</source>
         <translation>%1: must be true or false</translation>
     </message>
@@ -1227,12 +1233,6 @@ An empty string means the normal text color. Mdir&apos;s folder color is &quot;#
 앱이 기본 색을 바꾸면 그대로 따라갑니다. 바꾸려면 #을 지우고 고치세요. []는 색 없음.</source>
         <translation>While commented out (# at the start of the lines) the app&apos;s default colors are used (Mdir III&apos;s: executables light green, batch files yellow, archives magenta, documents teal, …),
 and later changes to them apply too. To change them, remove the # and edit. [] means no colors.</translation>
-    </message>
-    <message>
-        <source>퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 띄울지. 화면의 90%를 넘으면 거기에 맞춥니다.
-퀵 뷰어가 열린 채 + / − (⌘+ / ⌘−)로 바꾸거나 창 크기를 끌어 바꾸면 그때의 원본 대비 비율을 기억합니다.</source>
-        <translation>How large Quick Look (Space) shows images and videos, as % of their original size. Fitted to 90% of the screen if larger.
-Changing it with + / − (⌘+ / ⌘−) while Quick Look is open, or dragging the window&apos;s size, remembers the scale against the original at that moment.</translation>
     </message>
     <message>
         <source>퀵 뷰어(Space)에서 텍스트·문서·PDF 등 이미지·영상·소리가 아닌 파일의 글자 크기와 창 크기 (기본 크기의 %).

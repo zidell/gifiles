@@ -47,6 +47,7 @@
 #include <QVBoxLayout>
 #include <QVideoWidget>
 #include <QtConcurrent>
+#include <limits>
 #ifdef HAVE_QTPDF
 #include <QPdfDocument>
 #include <QPdfView>
@@ -1279,7 +1280,10 @@ void QuickLookWindow::fitToContent(const QSize &natural)
         }
         // The side that reaches the screen edge first sets the limit: 90% of it.
         const qreal fit = qMin(qreal(avail.width()) / natural.width(), qreal(avail.height()) / natural.height());
-        const qreal k = qMin(Settings::instance()->value(Settings::QuickLookScale).toInt() / 100.0, 0.9 * fit);
+        // A user-sized window is the requested presentation size: fill it even when that means
+        // enlarging above the image's original size. A click can still switch to exact 100%.
+        const qreal k = keepWindowSize ? std::numeric_limits<qreal>::max()
+                                       : qMin(Settings::instance()->value(Settings::QuickLookScale).toInt() / 100.0, 0.9 * fit);
         m_preview->setFitLimit(k);
         if (!keepWindowSize) {
             const QSize c(qRound(natural.width() * k), qRound(natural.height() * k));
