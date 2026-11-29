@@ -141,6 +141,9 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   hides. User commands use their own `key`.
 - **Front window and ⌘W:** on macOS the menu bar sends keys to the main window's actions while Settings,
   Get Info or Quick Look is in front; the close actions close that front window first (`closeFrontWindow`).
+- **New window:** ⌘N / Ctrl+N is application-wide, including while the embedded terminal has focus,
+  and opens at the current browser tab's folder. The removed `general.new_window_opens_home` setting
+  is accepted silently for old config files but has no effect.
 - **i18n:** every user-facing string is `Gifiles::tr("한국어")` (context `Gifiles`, `Util.h`); never a
   bare `QStringLiteral` with Korean. Menu actions keep their Korean title as id (`act(id)`,
   `Shortcuts::entries()`, config.toml `[shortcuts]` keys) and show `Gifiles::tr(id)`; tables of ids
@@ -174,6 +177,8 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   tab opens at the folder; only a half-typed line → wait (never a new tab: the drag-paths workflow
   types a command, then browses). Tabs opened for the browser never take the keyboard. Switching terminal
   tabs moves the browser to that shell's folder; only the current tab's own cd moves the browser.
+  Qt reports Shift+Tab as Backtab; `Shortcuts::matches` normalizes it so forward and backward tab
+  switching both reach the window action instead of being swallowed by the terminal.
   ⌘T/⌘W/⌃Tab act on terminal tabs while the terminal has focus (Ctrl+T/W inside the
   terminal on Windows/Linux, matching the Mac defaults; users can reassign them). ⌘1–⌘9 (Ctrl on Windows/Linux)
   select a tab by number in the focused file or terminal pane. Option/Alt with the first three numbers changes
@@ -317,7 +322,10 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   other looking/moving commands don't count, `isNavigationCommand`). A new kind of work notes its folder
   there too. The list is state (QSettings `recent/folders`, 50 kept); how many show is
   config.toml `sidebar.recent_folders` (0 hides the section). "위치" is no longer always the second
-  section: find sections by title.
+  section: find sections by title. Favorites and recent paths follow a target renamed or moved by
+  Gifiles, including undo/redo and descendants of a moved folder. Local paths renamed externally in
+  the same parent are matched by filesystem identity; deletion is reflected at once. Remote/FUSE
+  paths are never watched or probed and follow only Gifiles' own operation records.
 - **Packages on macOS:** `util::isPackage` asks `NSURLIsPackageKey` (`macIsPackage`), never
   `QFileInfo::isBundle()`: that makes a CFBundle on the GUI thread, which raced with the CFBundles Qt's
   file-info thread makes for the same folders and crashed in `CFBundleGetIdentifier`.
@@ -471,7 +479,8 @@ again; leave out what only mattered once.
   filesystem I/O; a real server disconnect/reconnect remains a separate manual verification.
   Linux uses `/proc/self/mountinfo` (`LinuxMounts.h`) to classify FUSE (including SSHFS/rclone),
   NFS and SMB without probing the share. The same generic-icon/type protection and remote
-  polling apply there. Never use `QStorageInfo` on these mounts in status/sidebar rendering:
+  polling apply there. Windows treats UNC and mapped remote drives the same way via `GetDriveTypeW`.
+  Never use `QStorageInfo` on these mounts in status/sidebar rendering:
   `statfs` can itself wait for Drive's API. Remote available space is omitted. A live KDE hang
   was traced to BrowserIconProvider → KDE KIO MIME sniffing → read() of an uncached Drive PNG;
   the previous non-macOS classifier always returned false, bypassing every remote safeguard.

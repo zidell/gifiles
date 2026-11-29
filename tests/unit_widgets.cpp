@@ -2053,6 +2053,40 @@ private slots:
         QTRY_COMPARE(titles(), (QStringList{QStringLiteral("즐겨찾기"), QStringLiteral("위치")}));
     }
 
+    void savedPlacesFollowExternalRenameAndDeletion()
+    {
+        RecentFolders *r = RecentFolders::instance();
+        const QStringList before = Sidebar::favorites();
+        const QString old = p(QStringLiteral("tracked-old"));
+        const QString renamed = p(QStringLiteral("tracked-renamed"));
+        const auto restore = qScopeGuard([&] {
+            r->clear();
+            Sidebar::setFavorites(before);
+            QDir(old).removeRecursively();
+            QDir(renamed).removeRecursively();
+        });
+        QVERIFY(QDir().mkpath(old));
+        Sidebar::setFavorites({old});
+        r->clear();
+        r->note(old);
+        QTest::qWait(250); // the tracker installs its parent watch after the settings changes
+
+        QVERIFY(QDir().rename(old, renamed)); // outside Gifiles: no UndoRecord helps it
+        QTRY_COMPARE_WITH_TIMEOUT(Sidebar::favorites(), QStringList{renamed}, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(r->folders(), QStringList{renamed}, 5000);
+
+        QVERIFY(QDir(renamed).removeRecursively());
+        auto shownFavorite = [this, &renamed] {
+            QTreeWidgetItem *section = m_sidebar->topLevelItem(0);
+            for (int i = 0; section && i < section->childCount(); ++i)
+                if (QDir::fromNativeSeparators(section->child(i)->toolTip(0)) == renamed)
+                    return true;
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!shownFavorite(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(r->folders().isEmpty(), 5000);
+    }
+
     // 설정 → 선택 항목 메뉴: 추가 opens the command editor (name, letter, command, terminal), 편집 changes
     // a command, 위로 / 아래로 reorder, 삭제 removes a command of one's own, 기본값으로 (asked first) resets.
     void selectionMenuPageEditsCommands()

@@ -1,7 +1,6 @@
 #include "Util.h"
 #ifdef Q_OS_LINUX
 #include "LinuxMounts.h"
-#include <QFile>
 #endif
 #ifdef Q_OS_MACOS
 #include "MacWindow.h"
@@ -10,6 +9,7 @@
 #include <cmath>
 
 #include <QDir>
+#include <QFile>
 #include <QFileIconProvider>
 #include <vector>
 #include <QHash>
@@ -20,12 +20,14 @@
 #include <QStorageInfo>
 #include <QUrl>
 
-#ifdef Q_OS_MACOS
-#include <sys/mount.h>
-#endif
-
 #ifdef Q_OS_WIN
 #include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
+
+#ifdef Q_OS_MACOS
+#include <sys/mount.h>
 #endif
 
 namespace util {
@@ -83,6 +85,13 @@ bool usesGenericFileIcon(const QString &path)
 #elif defined(Q_OS_LINUX)
     const auto &mounts = linuxMounts();
     return mounts.isEmpty() || LinuxMounts::containing(mounts, path).remote;
+#elif defined(Q_OS_WIN)
+    const QString native = QDir::toNativeSeparators(QFileInfo(path).absoluteFilePath());
+    if (native.startsWith(QLatin1String("\\\\")))
+        return true; // UNC: don't ask the server for attributes just to draw/track a sidebar row
+    const QString root = QDir::toNativeSeparators(QDir(path).rootPath());
+    const UINT type = GetDriveTypeW(reinterpret_cast<LPCWSTR>(root.utf16()));
+    return type == DRIVE_REMOTE || type == DRIVE_NO_ROOT_DIR;
 #else
     Q_UNUSED(path);
     return false;
@@ -338,6 +347,57 @@ bool isInside(const QString &child, const QString &parent)
     if (c == p)
         return true;
     return c.startsWith(p.endsWith(QLatin1Char('/')) ? p : p + QLatin1Char('/'));
+}
+
+QString remapPath(const QString &path, const QString &from, const QString &to)
+{
+    const QString p = QDir::cleanPath(QDir::fromNativeSeparators(path));
+    const QString source = QDir::cleanPath(QDir::fromNativeSeparators(from));
+    const QString target = QDir::cleanPath(QDir::fromNativeSeparators(to));
+#ifdef Q_OS_WIN
+    const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    const Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    if (p.compare(source, cs) == 0)
+        return target;
+    const QString prefix = source.endsWith(QLatin1Char('/')) ? source : source + QLatin1Char('/');
+    if (p.startsWith(prefix, cs))
+        return target + QLatin1Char('/') + p.mid(prefix.size());
+    return path;
+}
+
+QByteArray fileIdentity(const QString &path)
+{
+    const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    if (usesGenericFileIcon(clean))
+        return {};
+#ifdef Q_OS_WIN
+    const std::wstring native = QDir::toNativeSeparators(clean).toStdWString();
+    const HANDLE h = CreateFileW(native.c_str(), FILE_READ_ATTRIBUTES,
+                                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                 OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return {};
+    BY_HANDLE_FILE_INFORMATION info{};
+    const bool ok = GetFileInformationByHandle(h, &info);
+    CloseHandle(h);
+    if (!ok)
+        return {};
+    QByteArray id;
+    id.append(reinterpret_cast<const char *>(&info.dwVolumeSerialNumber), sizeof(info.dwVolumeSerialNumber));
+    id.append(reinterpret_cast<const char *>(&info.nFileIndexHigh), sizeof(info.nFileIndexHigh));
+    id.append(reinterpret_cast<const char *>(&info.nFileIndexLow), sizeof(info.nFileIndexLow));
+    return id;
+#else
+    struct stat st {};
+    if (::lstat(QFile::encodeName(clean).constData(), &st) != 0)
+        return {};
+    QByteArray id;
+    id.append(reinterpret_cast<const char *>(&st.st_dev), sizeof(st.st_dev));
+    id.append(reinterpret_cast<const char *>(&st.st_ino), sizeof(st.st_ino));
+    return id;
+#endif
 }
 
 int naturalCompare(QStringView a, QStringView b)

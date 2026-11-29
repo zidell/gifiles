@@ -102,8 +102,6 @@ const QList<Item> &items()
                      "받은 파일은 서명과 SHA-256을 확인한 뒤에만 씁니다. 6시간마다, 시작하고 1분 뒤에 확인합니다."),
          Gifiles::tr("GitHub 릴리스의 배포판(macOS 앱, Windows zip, Linux AppImage)에서만 동작하고 직접 빌드한 앱은 업데이트하지 않습니다.\n"
                      "false면 확인도 하지 않습니다. 파일 메뉴의 '업데이트 확인…'은 언제든 쓸 수 있습니다.")},
-        {Settings::NewWindowHome, Type::Bool, false,
-         Gifiles::tr("새로운 윈도우(⌘N / Ctrl+N)를 열 폴더. true: 홈 폴더, false: 지금 보고 있는 폴더.")},
         {Settings::DontAskFullDisk, Type::Bool, false,
          Gifiles::tr("true면 전체 디스크 접근 권한이 없어도 시작할 때 안내 창을 띄우지 않습니다."),
          Gifiles::tr("macOS 전용. 권한 자체는 시스템 설정에서만 줄 수 있습니다."), 0, 0, {}, {}, true},
@@ -498,6 +496,8 @@ QMap<QString, QVariant> readDocument(const toml::Document &doc, QStringList &pro
                 continue; // the old AI button's settings: AI is now selection_menu's "ai" command
             if (key == QLatin1String("appearance/native_title_bar"))
                 continue; // removed (the unified title bar always; BetterTouchTool works with it since its hit-test fix)
+            if (key == QLatin1String("general/new_window_opens_home"))
+                continue; // removed: a new window always starts at the current tab's folder
             if (table == kShortcuts) {
                 const QString id = Shortcuts::currentId(kv.key()); // a renamed item keeps the user's keys
                 const auto &all = Shortcuts::entries();
@@ -1833,8 +1833,6 @@ SettingsDialog::SettingsDialog(QWidget *parent) : QDialog(parent, Qt::Window)
                                                     {QStringLiteral("简体中文"), QStringLiteral("zh_CN")}}, general));
     f->addRow(QString(), hint(Gifiles::tr("앱을 다시 시작하면 적용됩니다.")));
     f->addRow(Gifiles::tr("시작할 때:"), toggle(Settings::RestoreSession, Gifiles::tr("지난번 윈도우와 탭 복원"), general));
-    f->addRow(Gifiles::tr("새로운 윈도우:"), choice(Settings::NewWindowHome, {{Gifiles::tr("현재 폴더 열기"), false},
-                                                                       {Gifiles::tr("홈 폴더 열기"), true}}, general));
 #ifdef Q_OS_MACOS
     auto *ask = new QCheckBox(Gifiles::tr("권한이 없으면 시작할 때 안내"), general);
     ask->setObjectName(QStringLiteral("switch"));

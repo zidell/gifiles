@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFileInfo>
@@ -42,6 +43,12 @@ QIcon folderIcon(const QString &path);
 QString elapsedTime(qint64 milliseconds);
 
 bool isInside(const QString &child, const QString &parent);
+// Rewrites `from` itself and anything below it to the same place below `to`.
+// Used by saved sidebar paths when a file operation moves or renames their target.
+QString remapPath(const QString &path, const QString &from, const QString &to);
+// Stable for the lifetime of a local filesystem object across a rename/move. Empty for a
+// missing path or a remote/FUSE path (sidebar tracking must never block on those mounts).
+QByteArray fileIdentity(const QString &path);
 // A drive the user would pick (the sidebar's 위치, the folder tree's drive list): no system mounts.
 bool isUserVolume(const QStorageInfo &si);
 bool exists(const QString &path); // does not follow symlinks

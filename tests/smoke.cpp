@@ -1029,6 +1029,19 @@ private slots:
         QTRY_COMPARE(canon(first->shellCwd()), canon(m_tmp.path()));
         const int before = bar->count();
 
+        // New-window is application-wide: the terminal must not swallow Ctrl+N as a shell key.
+        first->setFocus();
+        const int beforeWindows = App::instance()->windows().size();
+        key(Qt::Key_N, Qt::ControlModifier); // ⌘N on macOS, Ctrl+N elsewhere
+        QTRY_COMPARE(App::instance()->windows().size(), beforeWindows + 1);
+        QPointer<MainWindow> fresh = App::instance()->windows().last();
+        QVERIFY(fresh && fresh != m_win);
+        QCOMPARE(canon(fresh->tab()->path()), canon(m_tmp.path()));
+        fresh->close();
+        QTRY_COMPARE(App::instance()->windows().size(), beforeWindows);
+        m_win->activateWindow();
+        first->setFocus();
+
         // A program runs in the current tab: the browser's next folder opens in a new tab.
         first->setFocus();
 #ifdef Q_OS_WIN
@@ -1059,6 +1072,11 @@ private slots:
         QTRY_COMPARE(current(), first.data());
         QTRY_COMPARE(canon(tab()->path()), canon(m_tmp.path()));
         QTRY_VERIFY(first->hasFocus());
+        key(Qt::Key_Backtab, kTerminalMods | Qt::ShiftModifier); // ⌃⇧Tab: Qt reports Backtab
+        QTRY_COMPARE(current(), second.data());
+        QTRY_COMPARE(canon(tab()->path()), canon(p("Alpha")));
+        key(Qt::Key_Tab, kTerminalMods); // back to the busy tab for the close check below
+        QTRY_COMPARE(current(), first.data());
 
         // ⌘W in the terminal closes the terminal tab (ending its program), not the browser tab.
         const int browserTabs = m_win->findChild<QTabWidget *>()->count();
@@ -3119,8 +3137,10 @@ private slots:
         QTRY_COMPARE(tabs->currentIndex(), 2);
         key(Qt::Key_Tab, kTerminalMods); // wraps around
         QTRY_COMPARE(tabs->currentIndex(), 0);
-        key(Qt::Key_BraceLeft, Qt::ControlModifier); // ⌘{ back, wrapping
+        key(Qt::Key_Backtab, kTerminalMods | Qt::ShiftModifier); // previous, also wrapping
         QTRY_COMPARE(tabs->currentIndex(), 2);
+        key(Qt::Key_BraceLeft, Qt::ControlModifier); // ⌘{ back, wrapping
+        QTRY_COMPARE(tabs->currentIndex(), 1);
         // ⌘W closes tabs; on the last one it closes the window, not the app.
         for (int n = 3; n > 1; --n) {
             w2->tab()->focusView();

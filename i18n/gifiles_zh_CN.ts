@@ -716,10 +716,6 @@ false면 확인도 하지 않습니다. 파일 메뉴의 &apos;업데이트 확�
 false 时不自动检查。“文件”菜单中的“检查更新…”随时可用。</translation>
     </message>
     <message>
-        <source>새로운 윈도우(⌘N / Ctrl+N)를 열 폴더. true: 홈 폴더, false: 지금 보고 있는 폴더.</source>
-        <translation>新窗口（⌘N / Ctrl+N）打开的文件夹。true：主目录，false：当前正在查看的文件夹。</translation>
-    </message>
-    <message>
         <source>true면 전체 디스크 접근 권한이 없어도 시작할 때 안내 창을 띄우지 않습니다.</source>
         <translation>为 true 时，即使没有完全磁盘访问权限，启动时也不显示引导窗口。</translation>
     </message>
@@ -1454,18 +1450,6 @@ command 中的占位符在运行时替换 (每个路径都按 shell 加引号:�
     <message>
         <source>지난번 윈도우와 탭 복원</source>
         <translation>恢复上次的窗口和标签页</translation>
-    </message>
-    <message>
-        <source>새로운 윈도우:</source>
-        <translation>新窗口：</translation>
-    </message>
-    <message>
-        <source>현재 폴더 열기</source>
-        <translation>打开当前文件夹</translation>
-    </message>
-    <message>
-        <source>홈 폴더 열기</source>
-        <translation>打开主目录</translation>
     </message>
     <message>
         <source>권한이 없으면 시작할 때 안내</source>

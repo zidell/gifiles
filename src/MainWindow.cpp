@@ -655,9 +655,8 @@ QAction *MainWindow::act(const QString &text, void (MainWindow::*slot)())
 void MainWindow::createActions()
 {
     m_newWindowAct = act(QStringLiteral("새로운 윈도우"), [this] {
-                             const bool home = Settings::instance()->flag(Settings::NewWindowHome);
-                             App::instance()->newWindow({home ? QDir::homePath() : tab()->path()}, this);
-                         });
+        App::instance()->newWindow({tab()->path()}, this);
+    });
     // ⌘T / ⌘W / tab switching act on the terminal's tabs while it has the keyboard.
     m_newTabAct = act(QStringLiteral("새로운 탭"), [this] {
         if (terminalHasFocus())

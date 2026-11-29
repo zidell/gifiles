@@ -2,6 +2,7 @@
 #include "Util.h"
 #include "App.h"
 #include "RecentFolders.h"
+#include "Sidebar.h"
 #include "BrowserTab.h"
 #include "MainWindow.h"
 
@@ -159,6 +160,8 @@ void App::recordDone(const UndoRecord &rec)
 {
     if (rec.isEmpty())
         return;
+    Sidebar::reflectRecord(rec);
+    RecentFolders::instance()->reflectRecord(rec);
     RecentFolders::instance()->noteRecord(rec); // where something was just done
     m_undo << rec;
     if (m_undo.size() > 100)
@@ -169,15 +172,21 @@ void App::recordDone(const UndoRecord &rec)
 
 void App::recordUndone(const UndoRecord &rec)
 {
-    if (!rec.isEmpty())
+    if (!rec.isEmpty()) {
+        Sidebar::reflectRecord(rec, true);
+        RecentFolders::instance()->reflectRecord(rec, true);
         m_redo << rec;
+    }
     emit undoChanged();
 }
 
 void App::recordRedone(const UndoRecord &rec)
 {
-    if (!rec.isEmpty())
+    if (!rec.isEmpty()) {
+        Sidebar::reflectRecord(rec);
+        RecentFolders::instance()->reflectRecord(rec);
         m_undo << rec;
+    }
     emit undoChanged();
 }
 

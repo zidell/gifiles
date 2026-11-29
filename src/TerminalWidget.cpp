@@ -991,7 +991,8 @@ bool TerminalWidget::event(QEvent *e)
         bool mine = handleShortcut(ke, true);
         if (!mine) {
             mine = true;
-            for (const QString &id : {QStringLiteral("터미널 펼치기"), QStringLiteral("다음 탭 보기"), QStringLiteral("이전 탭 보기"),
+            for (const QString &id : {QStringLiteral("새로운 윈도우"), QStringLiteral("터미널 펼치기"),
+                                     QStringLiteral("다음 탭 보기"), QStringLiteral("이전 탭 보기"),
                                      QStringLiteral("설정…"), QStringLiteral("사이드바로 이동"), QStringLiteral("파일뷰로 이동"), QStringLiteral("터미널로 이동"),
                                      QStringLiteral("글꼴 크게"), QStringLiteral("글꼴 작게"), QStringLiteral("기본 글꼴 크기")})
                 if (Shortcuts::instance()->matches(id, ke))

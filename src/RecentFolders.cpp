@@ -2,13 +2,16 @@
 
 #include "FileOps.h"
 #include "Settings.h"
+#include "Sidebar.h"
 #include "Util.h"
 
 #include <QDir>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
+#include <QTimer>
 
 namespace {
 const QString kKey = QStringLiteral("recent/folders");
@@ -43,10 +46,21 @@ RecentFolders *RecentFolders::instance()
 
 RecentFolders::RecentFolders()
 {
+    m_watcher = new QFileSystemWatcher(this);
+    m_watchDebounce = new QTimer(this);
+    m_watchDebounce->setSingleShot(true);
+    m_watchDebounce->setInterval(150);
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, m_watchDebounce, qOverload<>(&QTimer::start));
+    connect(m_watchDebounce, &QTimer::timeout, this, &RecentFolders::reconcileTracking);
     connect(Settings::instance(), &Settings::changed, this, [this](const QString &key) {
-        if (key.isEmpty() || key == QLatin1String(Settings::RecentFoldersCount))
+        if (key.isEmpty() || key == QLatin1String(Settings::Favorites)) {
+            refreshTracking();
             emit changed();
+        } else if (key == QLatin1String(Settings::RecentFoldersCount)) {
+            emit changed();
+        }
     });
+    QTimer::singleShot(0, this, &RecentFolders::refreshTracking);
 }
 
 QStringList RecentFolders::stored() const
@@ -73,7 +87,101 @@ QStringList RecentFolders::stored() const
 void RecentFolders::store(const QStringList &list)
 {
     QSettings().setValue(kKey, list.mid(0, kKept));
+    refreshTracking();
     emit changed();
+}
+
+void RecentFolders::replacePath(const QString &from, const QString &to)
+{
+    QStringList list = stored(), mapped;
+    for (const QString &path : std::as_const(list)) {
+        const QString next = util::remapPath(path, from, to);
+        const QString id = folderIdentity(next);
+        if (std::none_of(mapped.cbegin(), mapped.cend(), [&](const QString &p) { return folderIdentity(p) == id; }))
+            mapped << next;
+    }
+    if (mapped != list)
+        store(mapped);
+}
+
+void RecentFolders::reflectRecord(const UndoRecord &record, bool inverse)
+{
+    auto reflect = [this](const Step &step, bool backwards) {
+        if (step.kind == Step::Move)
+            replacePath(backwards ? step.to : step.from, backwards ? step.from : step.to);
+    };
+    if (inverse)
+        for (auto it = record.steps.crbegin(); it != record.steps.crend(); ++it)
+            reflect(*it, true);
+    else
+        for (const Step &step : record.steps)
+            reflect(step, false);
+    // Trash/create undo can make a saved path disappear or come back without changing its string.
+    refreshTracking();
+    emit changed();
+}
+
+void RecentFolders::refreshTracking()
+{
+    QStringList saved = stored();
+    saved << Settings::instance()->value(Settings::Favorites).toStringList();
+    QSet<QString> wanted, watchedParents;
+    for (const QString &raw : std::as_const(saved)) {
+        QString path = QDir::cleanPath(QFileInfo(raw).absoluteFilePath());
+        if (path.isEmpty() || util::usesGenericFileIcon(path))
+            continue;
+        while (!path.isEmpty()) {
+            wanted.insert(path);
+            const QString parent = QFileInfo(path).absolutePath();
+            if (parent == path)
+                break;
+            if (QFileInfo(parent).isDir())
+                watchedParents.insert(parent);
+            path = parent;
+        }
+    }
+    QHash<QString, QByteArray> next;
+    for (const QString &path : std::as_const(wanted)) {
+        const QByteArray id = util::fileIdentity(path);
+        if (!id.isEmpty())
+            next.insert(path, id);
+        else if (m_tracked.contains(path))
+            next.insert(path, m_tracked.value(path)); // keep the identity long enough to see a rename
+    }
+    m_tracked = next;
+    const QStringList old = m_watcher->directories();
+    if (!old.isEmpty())
+        m_watcher->removePaths(old);
+    const QStringList parents = watchedParents.values();
+    if (!parents.isEmpty())
+        m_watcher->addPaths(parents);
+}
+
+void RecentFolders::reconcileTracking()
+{
+    QStringList missing;
+    for (auto it = m_tracked.cbegin(); it != m_tracked.cend(); ++it)
+        if (!util::exists(it.key()))
+            missing << it.key();
+    std::sort(missing.begin(), missing.end(), [](const QString &a, const QString &b) { return a.size() < b.size(); });
+    for (const QString &old : std::as_const(missing)) {
+        const QString parent = QFileInfo(old).absolutePath();
+        if (!QFileInfo(parent).isDir())
+            continue;
+        const QByteArray wanted = m_tracked.value(old);
+        const QFileInfoList entries = QDir(parent).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+        for (const QFileInfo &entry : entries) {
+            const QString path = entry.absoluteFilePath();
+            if (util::fileIdentity(path) == wanted) {
+                Sidebar::replacePath(old, path);
+                replacePath(old, path);
+                QTimer::singleShot(0, this, &RecentFolders::reconcileTracking);
+                return; // settings signals rebuilt the tracked set; continue from that snapshot
+            }
+        }
+    }
+    refreshTracking();
+    emit changed(); // deleted paths disappear; a recreated path comes back
 }
 
 void RecentFolders::noteAll(const QStringList &folders)

@@ -267,7 +267,15 @@ bool Shortcuts::isCustom(const QString &id) const { return Settings::instance()-
 
 bool Shortcuts::matches(const QString &id, const QKeyEvent *event) const
 {
-    const QKeySequence pressed(QKeyCombination(event->modifiers() & ~Qt::KeypadModifier, Qt::Key(event->key())));
+    Qt::KeyboardModifiers modifiers = event->modifiers() & ~Qt::KeypadModifier;
+    Qt::Key key = Qt::Key(event->key());
+    // Qt reports Shift+Tab as Key_Backtab. Configured shortcuts and QAction use Shift+Tab, so
+    // normalize the physical event before deciding whether the terminal owns it.
+    if (key == Qt::Key_Backtab) {
+        key = Qt::Key_Tab;
+        modifiers |= Qt::ShiftModifier;
+    }
+    const QKeySequence pressed(QKeyCombination(modifiers, key));
     for (const QKeySequence &k : withAliases(keys(id)))
         if (k.matches(pressed) == QKeySequence::ExactMatch)
             return true;

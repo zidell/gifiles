@@ -15,6 +15,7 @@
 #include "FileOps.h"
 #include "Settings.h"
 #include "Shortcuts.h"
+#include "Sidebar.h"
 #include "TerminalWidget.h"
 #include "Theme.h"
 #include "Toml.h"
@@ -680,6 +681,7 @@ private slots:
         QTest::newRow("item in wrong table") << QStringLiteral("[general]\nicon_size = 96\n") << QStringList{QStringLiteral("general.icon_size")};
         QTest::newRow("old [ai] ignored") << QStringLiteral("[ai]\ncommand = \"x\"\nanything = 5\n") << none;
         QTest::newRow("removed native_title_bar ignored") << QStringLiteral("[appearance]\nnative_title_bar = true\n") << none;
+        QTest::newRow("removed new_window_opens_home ignored") << QStringLiteral("[general]\nnew_window_opens_home = true\n") << none;
         QTest::newRow("mac-only item accepted") << QStringLiteral("[general]\nskip_full_disk_access_prompt = true\n") << none;
 
         QTest::newRow("open_with ok") << QStringLiteral("[open_with]\nmd = \"/Applications/X.app\"\n\"tar.gz\" = \"x\"\n") << none;
@@ -1382,6 +1384,38 @@ private slots:
         QCOMPARE(r->folders(), QStringList{b});
     }
 
+    void savedSidebarPathsFollowMovesAndUndo()
+    {
+        RecentFolders *r = RecentFolders::instance();
+        r->clear();
+        const QStringList before = Sidebar::favorites();
+        const auto cleanup = qScopeGuard([r, before] {
+            r->clear();
+            Sidebar::setFavorites(before);
+        });
+        const QString base = scratch(QStringLiteral("saved-place-move"));
+        const QString old = QDir(base).filePath(QStringLiteral("old"));
+        const QString child = QDir(old).filePath(QStringLiteral("child"));
+        const QString moved = QDir(base).filePath(QStringLiteral("moved"));
+        QVERIFY(QDir().mkpath(child));
+        Sidebar::setFavorites({old, child});
+        r->note(old);
+        r->note(child);
+
+        const UndoRecord rec{QStringLiteral("이름 변경"), {{Step::Move, old, moved}}};
+        QVERIFY(QDir().rename(old, moved));
+        Sidebar::reflectRecord(rec);
+        r->reflectRecord(rec);
+        QCOMPARE(Sidebar::favorites(), (QStringList{moved, QDir(moved).filePath(QStringLiteral("child"))}));
+        QCOMPARE(r->folders(), (QStringList{QDir(moved).filePath(QStringLiteral("child")), moved}));
+
+        QVERIFY(QDir().rename(moved, old));
+        Sidebar::reflectRecord(rec, true);
+        r->reflectRecord(rec, true);
+        QCOMPARE(Sidebar::favorites(), (QStringList{old, child}));
+        QCOMPARE(r->folders(), (QStringList{child, old}));
+    }
+
     void cachedMountMetadata()
     {
 #ifdef Q_OS_MACOS
@@ -1718,6 +1752,12 @@ private slots:
         QVERIFY(!util::isInside(QStringLiteral("/a"), QStringLiteral("/a/b")));
         QVERIFY(!util::isInside(QStringLiteral("/a/../b"), QStringLiteral("/a")));
         QVERIFY(!util::isInside(QStringLiteral("/b"), QStringLiteral("/a")));
+        QCOMPARE(util::remapPath(QStringLiteral("/a/folder"), QStringLiteral("/a/folder"), QStringLiteral("/b/renamed")),
+                 QStringLiteral("/b/renamed"));
+        QCOMPARE(util::remapPath(QStringLiteral("/a/folder/child/x"), QStringLiteral("/a/folder"), QStringLiteral("/b/renamed")),
+                 QStringLiteral("/b/renamed/child/x"));
+        QCOMPARE(util::remapPath(QStringLiteral("/a/folders"), QStringLiteral("/a/folder"), QStringLiteral("/b/renamed")),
+                 QStringLiteral("/a/folders"));
     }
 
     void colorAndExtensionHelpers()

@@ -1,3 +1,5 @@
+#include "App.h"
+#include "FileOps.h"
 #include "RecentFolders.h"
 #include "Settings.h"
 #include "Shortcuts.h"
@@ -195,6 +197,7 @@ Sidebar::Sidebar(QWidget *parent) : QTreeWidget(parent)
     connect(this, &QTreeWidget::itemCollapsed, this, remember);
     // Queued: a file operation's record can arrive while the sidebar is in the middle of something.
     connect(RecentFolders::instance(), &RecentFolders::changed, this, &Sidebar::rebuild, Qt::QueuedConnection);
+    connect(App::instance(), &App::undoChanged, this, &Sidebar::rebuild, Qt::QueuedConnection);
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &Sidebar::refreshVolumes);
     timer->start(4000);
@@ -208,6 +211,37 @@ QStringList Sidebar::favorites()
 void Sidebar::setFavorites(const QStringList &paths)
 {
     Settings::instance()->setValue(Settings::Favorites, paths);
+}
+
+void Sidebar::replacePath(const QString &from, const QString &to)
+{
+    QStringList mapped;
+    for (const QString &path : favorites()) {
+        const QString next = util::remapPath(path, from, to);
+#ifdef Q_OS_WIN
+        const auto same = [&next](const QString &p) { return p.compare(next, Qt::CaseInsensitive) == 0; };
+#else
+        const auto same = [&next](const QString &p) { return p == next; };
+#endif
+        if (std::none_of(mapped.cbegin(), mapped.cend(), same))
+            mapped << next;
+    }
+    if (mapped != favorites())
+        setFavorites(mapped);
+}
+
+void Sidebar::reflectRecord(const UndoRecord &record, bool inverse)
+{
+    auto reflect = [](const Step &step, bool backwards) {
+        if (step.kind == Step::Move)
+            replacePath(backwards ? step.to : step.from, backwards ? step.from : step.to);
+    };
+    if (inverse)
+        for (auto it = record.steps.crbegin(); it != record.steps.crend(); ++it)
+            reflect(*it, true);
+    else
+        for (const Step &step : record.steps)
+            reflect(step, false);
 }
 
 QTreeWidgetItem *Sidebar::addPlace(QTreeWidgetItem *section, const QString &path, const QString &label)

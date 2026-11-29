@@ -3,6 +3,8 @@
 #include <QTreeWidget>
 #include <QUrl>
 
+struct UndoRecord;
+
 // Favorites, recent folders (RecentFolders: where the user did something) and mounted volumes.
 // Dropping files/folders between favorites adds them as favorites at that spot (or moves an
 // existing favorite there); dropping onto a folder row moves/copies into it.
@@ -15,6 +17,9 @@ public:
     static QStringList favorites();
     static QStringList defaultFavorites(); // home, the user folders (and /Applications on macOS)
     static void setFavorites(const QStringList &paths);
+    // A completed file operation moved the target (or one of its ancestors). `inverse` is an undo.
+    static void reflectRecord(const UndoRecord &record, bool inverse = false);
+    static void replacePath(const QString &from, const QString &to);
     // Inserts paths at `index` among the favorites (existing entries are moved there).
     void insertFavorites(const QStringList &paths, int index);
 

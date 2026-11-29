@@ -717,10 +717,6 @@ false면 확인도 하지 않습니다. 파일 메뉴의 &apos;업데이트 확�
 false: no automatic checks. File &gt; Check for Updates… works either way.</translation>
     </message>
     <message>
-        <source>새로운 윈도우(⌘N / Ctrl+N)를 열 폴더. true: 홈 폴더, false: 지금 보고 있는 폴더.</source>
-        <translation>Folder that a new window (⌘N / Ctrl+N) opens. true: home folder, false: the folder you&apos;re viewing.</translation>
-    </message>
-    <message>
         <source>true면 전체 디스크 접근 권한이 없어도 시작할 때 안내 창을 띄우지 않습니다.</source>
         <translation>If true, no guide window is shown at startup even without Full Disk Access.</translation>
     </message>
@@ -1455,18 +1451,6 @@ Shell scripts work too. Example:
     <message>
         <source>지난번 윈도우와 탭 복원</source>
         <translation>Restore last windows and tabs</translation>
-    </message>
-    <message>
-        <source>새로운 윈도우:</source>
-        <translation>New window:</translation>
-    </message>
-    <message>
-        <source>현재 폴더 열기</source>
-        <translation>Open current folder</translation>
-    </message>
-    <message>
-        <source>홈 폴더 열기</source>
-        <translation>Open home folder</translation>
     </message>
     <message>
         <source>권한이 없으면 시작할 때 안내</source>

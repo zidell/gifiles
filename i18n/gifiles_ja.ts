@@ -716,10 +716,6 @@ false면 확인도 하지 않습니다. 파일 메뉴의 &apos;업데이트 확�
 false なら確認もしません。ファイルメニューの「アップデートを確認…」はいつでも使えます。</translation>
     </message>
     <message>
-        <source>새로운 윈도우(⌘N / Ctrl+N)를 열 폴더. true: 홈 폴더, false: 지금 보고 있는 폴더.</source>
-        <translation>新規ウインドウ(⌘N / Ctrl+N)で開くフォルダ。true: ホームフォルダ、false: 現在表示しているフォルダ。</translation>
-    </message>
-    <message>
         <source>true면 전체 디스크 접근 권한이 없어도 시작할 때 안내 창을 띄우지 않습니다.</source>
         <translation>true の場合、フルディスクアクセスがなくても起動時に案内ウインドウを表示しません。</translation>
     </message>
@@ -1454,18 +1450,6 @@ command 内のプレースホルダは実行時に置き換えられます (各�
     <message>
         <source>지난번 윈도우와 탭 복원</source>
         <translation>前回のウインドウとタブを復元</translation>
-    </message>
-    <message>
-        <source>새로운 윈도우:</source>
-        <translation>新規ウインドウ:</translation>
-    </message>
-    <message>
-        <source>현재 폴더 열기</source>
-        <translation>現在のフォルダを開く</translation>
-    </message>
-    <message>
-        <source>홈 폴더 열기</source>
-        <translation>ホームフォルダを開く</translation>
     </message>
     <message>
         <source>권한이 없으면 시작할 때 안내</source>

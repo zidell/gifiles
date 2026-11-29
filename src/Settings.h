@@ -43,7 +43,6 @@ public:
     static constexpr const char *Language = "general/language";               // "system" | "ko" | "en" | "ja" | "zh_CN"
     static constexpr const char *RestoreSession = "general/restore_session";
     static constexpr const char *AutoUpdate = "general/auto_update";
-    static constexpr const char *NewWindowHome = "general/new_window_opens_home"; // true: home, false: current folder
     static constexpr const char *DontAskFullDisk = "general/skip_full_disk_access_prompt";
     static constexpr const char *TermShell = "terminal/shell";                // empty = system default
     static constexpr const char *TermApp = "terminal/app"; // "internal" or an installed external terminal id
