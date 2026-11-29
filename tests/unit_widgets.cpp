@@ -747,6 +747,20 @@ private slots:
         QVERIFY(player->source().isEmpty()); // closing stops it
     }
 
+    void quickLookPendingMediaAppearsImmediately()
+    {
+        // A video without a first frame yet must still show the Quick Look window at once.
+        // Content can resize the already visible window when its natural size arrives.
+        write(QStringLiteral("pending.mp4"), QByteArray("not a decoded frame"));
+        const auto restore = qScopeGuard([this] { QFile::remove(p("pending.mp4")); });
+        QuickLookWindow ql(m_win);
+        ql.showPath(p("pending.mp4"));
+        QVERIFY(ql.preview()->sizePending());
+        ql.present();
+        QVERIFY(ql.isVisible());
+        ql.close();
+    }
+
     // The size a picture is shown at comes from its header before it is decoded: a 144 dpi JPEG
     // (JFIF) at half its pixels, a camera picture turned by its EXIF orientation.
     void previewImageSizeFromHeader()

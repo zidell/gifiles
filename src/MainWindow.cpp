@@ -1303,7 +1303,7 @@ void MainWindow::connectTab(BrowserTab *t)
             return;
         if (m_previewPane->isVisible())
             m_previewPane->setPath(p.isEmpty() ? t->path() : p);
-        if (m_quickLook && m_quickLook->isOpen() && !p.isEmpty())
+        if (m_quickLook && m_quickLook->isVisible() && !p.isEmpty())
             m_quickLook->showPath(p);
     });
     connect(t, &BrowserTab::quickLookRequested, this, &MainWindow::toggleQuickLook);
@@ -2653,10 +2653,6 @@ void MainWindow::toggleQuickLook()
         m_quickLook->close();
         return;
     }
-    if (m_quickLook && m_quickLook->isOpen()) { // pressed again before it appeared
-        m_quickLook->cancelPresent();
-        return;
-    }
     const QString p = tab()->currentItemPath();
     if (p.isEmpty())
         return;
@@ -3049,10 +3045,8 @@ void MainWindow::restoreState(const QVariantMap &s)
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
-    if (m_quickLook) {
-        m_quickLook->cancelPresent();
+    if (m_quickLook)
         m_quickLook->close();
-    }
     for (auto *task : std::as_const(m_tasks))
         stopTask(task);
     App::instance()->windowClosing(this);

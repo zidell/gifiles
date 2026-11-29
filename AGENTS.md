@@ -27,8 +27,10 @@ Discussions and Wiki are off: the README says requests aren't taken (fork under 
 - **Keyboard first**: every feature must be reachable from the keyboard.
 - **The terminal link is the core strength** ("터미널과의 상호 호환이 강점"): list ↔ terminal must
   feel like one tool.
-- **Speed over effects**: no fades or animations (Quick Look closes at once; the terminal folds at
-  once). The user asked for this explicitly, twice.
+- **Speed over effects**: no fades or animations (Quick Look opens and closes at once, including
+  before a video's first frame; the terminal folds at once). The user asked for this explicitly.
+  macOS disables the panel animation in `MacWindow.mm`; this ThinkPad's KDE compositor suppression
+  lives in `linux-kde-desktop-setup`, since KWin otherwise scales every decorated utility window.
 - **Look**: modern flat design, dark-mode aware, subtle (stripes, dimmed secondary columns). The
   user dislikes a "공대스러운" (engineer-made) look.
 

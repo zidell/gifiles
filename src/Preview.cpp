@@ -1199,7 +1199,7 @@ QSize QuickLookWindow::windowSizeFor(bool audio) const
 void QuickLookWindow::resizeEvent(QResizeEvent *e)
 {
     QWidget::resizeEvent(e);
-    if (!isVisible() || m_showPending || size() == m_appliedSize)
+    if (!isVisible() || size() == m_appliedSize)
         return;
     if (m_natural.isValid()) {
         // The picture grows and shrinks with the window, by as much as the window did.
@@ -1304,37 +1304,10 @@ void QuickLookWindow::fitToContent(const QSize &natural)
             }
         }
     }
-    if (m_showPending && natural.isValid())
-        reveal();
 }
 
 void QuickLookWindow::present()
 {
-    if (isVisible() || !m_preview->sizePending()) {
-        reveal();
-        return;
-    }
-    // A video's size arrives with its first frame: appear then, at that size, rather than at a
-    // default size that changes a moment later. A timeout covers files that never report one.
-    m_showPending = true;
-    const int token = ++m_presentToken;
-    QTimer::singleShot(500, this, [this, token] {
-        if (m_showPending && token == m_presentToken)
-            reveal();
-    });
-}
-
-void QuickLookWindow::cancelPresent()
-{
-    if (!m_showPending)
-        return;
-    m_showPending = false;
-    m_preview->stopMedia();
-}
-
-void QuickLookWindow::reveal()
-{
-    m_showPending = false;
     show();
     raise();
     activateWindow();

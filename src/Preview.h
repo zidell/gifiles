@@ -182,10 +182,8 @@ public:
     void setForwardTarget(QWidget *w) { m_target = w; }
     // Where the window appears (its size comes from the content and the remembered scales).
     void placeAround(const QPoint &center);
-    // Shows the window; when the content's size is still on its way, waits for it (briefly).
+    // Shows the window immediately; content whose size is still loading adjusts in place later.
     void present();
-    void cancelPresent();
-    bool isOpen() const { return isVisible() || m_showPending; }
 
 signals:
     void closed();
@@ -204,7 +202,6 @@ private:
     QSize windowSizeFor(bool audio) const; // text, PDF, sound, …: remembered or base size
     void rememberUserSize();
     void unsetZoomCursors();
-    void reveal();
     PreviewWidget *m_preview;
     QWidget *m_target = nullptr;
     QSize m_natural; // of the image/video shown, for re-sizing on + / −
@@ -213,6 +210,4 @@ private:
     QTimer *m_sizeSave = nullptr;  // remembers a dragged size once the drag pauses
     QSize m_dragFrom;              // window size and image scale when the drag began
     qreal m_dragScale = 1.0;
-    bool m_showPending = false;
-    int m_presentToken = 0;
 };
