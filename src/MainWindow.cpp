@@ -2577,6 +2577,7 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
         }
         if (watcher->future().resultCount() == 0) {
             task->complete(Gifiles::tr("작업 결과를 받지 못했습니다."));
+            closeTask(task);
             return;
         }
         const OpResult r = watcher->result();
@@ -2621,8 +2622,8 @@ void MainWindow::runJob(const Job &job, const QString &selectAfter)
             showMessage(Gifiles::tr("일부 항목을 처리하지 못했습니다."), 4000);
         } else {
             task->complete(Gifiles::tr("'%1' 완료").arg(verb));
-            closeTask(task);
         }
+        closeTask(task);
     });
     watcher->setFuture(FileOps::start(job, std::move(currentItem)));
 }

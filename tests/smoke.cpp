@@ -3929,7 +3929,7 @@ private slots:
         QTRY_COMPARE(QGuiApplication::queryKeyboardModifiers(), Qt::NoModifier);
     }
 
-    // Closing one running copy tab cancels that copy and retains its log.
+    // Closing one running copy tab cancels only that copy; every finished file-job tab closes.
     void cancelStopsOnlyItsOwnJob()
     {
         const auto restore = qScopeGuard([this] {
@@ -3961,12 +3961,10 @@ private slots:
         QPointer<QPlainTextEdit> canceled = qobject_cast<QPlainTextEdit *>(tabs->tabData(first).value<QWidget *>());
         QVERIFY(canceled);
         emit tabs->tabCloseRequested(first);
-        QTRY_VERIFY_WITH_TIMEOUT(canceled->toPlainText().contains(QStringLiteral("복사 중단됨")), 20000);
-        QTRY_COMPARE_WITH_TIMEOUT(tabs->count(), previousTabs + 1, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(!canceled, 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->count(), previousTabs, 20000);
         QVERIFY(!QDir(p("jobs/one/big")).exists());
         QCOMPARE(QDir(p("jobs/two/big")).entryList(QDir::Files).size(), 4000);
-        emit tabs->tabCloseRequested(first);
-        QTRY_VERIFY(!canceled);
         QCOMPARE(QDir(p("jobs/big")).entryList(QDir::Files).size(), 4000); // the source is whole
     }
 
