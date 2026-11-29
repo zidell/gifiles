@@ -715,8 +715,10 @@ private slots:
             QStringList *out;
             bool eventFilter(QObject *, QEvent *e) override
             {
-                if (e->type() == QEvent::KeyPress)
-                    *out << QKeySequence(static_cast<QKeyEvent *>(e)->key()).toString();
+                if (e->type() == QEvent::KeyPress) {
+                    auto *key = static_cast<QKeyEvent *>(e);
+                    *out << QKeySequence(QKeyCombination(key->modifiers(), Qt::Key(key->key()))).toString();
+                }
                 return false;
             }
         } spy;
@@ -741,7 +743,8 @@ private slots:
         QTest::keyClick(&ql, Qt::Key_Return);
         QTRY_COMPARE(player->playbackState(), QMediaPlayer::PlayingState);
         QTest::keyClick(&ql, Qt::Key_Down);
-        QCOMPARE(forwarded, QStringList{QStringLiteral("Down")});
+        QTest::keyClick(&ql, Qt::Key_Up, Qt::ShiftModifier);
+        QCOMPARE(forwarded, QStringList({QStringLiteral("Down"), QStringLiteral("Shift+Up")}));
         QTest::keyClick(&ql, Qt::Key_Escape);
         QTRY_VERIFY(!ql.isVisible());
         QVERIFY(player->source().isEmpty()); // closing stops it
@@ -750,14 +753,26 @@ private slots:
     void quickLookPendingMediaAppearsImmediately()
     {
         // A video without a first frame yet must still show the Quick Look window at once.
-        // Content can resize the already visible window when its natural size arrives.
+        // It starts at the user's size and a later frame must fill, not resize, that window.
         write(QStringLiteral("pending.mp4"), QByteArray("not a decoded frame"));
-        const auto restore = qScopeGuard([this] { QFile::remove(p("pending.mp4")); });
+        QSettings state;
+        const QVariant oldSize = state.value(QStringLiteral("quickLook/size"));
+        const QSize chosen(700, 500);
+        state.setValue(QStringLiteral("quickLook/size"), chosen);
+        const auto restore = qScopeGuard([this, &state, oldSize] {
+            QFile::remove(p("pending.mp4"));
+            if (oldSize.isValid())
+                state.setValue(QStringLiteral("quickLook/size"), oldSize);
+            else
+                state.remove(QStringLiteral("quickLook/size"));
+        });
         QuickLookWindow ql(m_win);
         ql.showPath(p("pending.mp4"));
         QVERIFY(ql.preview()->sizePending());
+        QCOMPARE(ql.size(), chosen);
         ql.present();
         QVERIFY(ql.isVisible());
+        QCOMPARE(ql.size(), chosen);
         ql.close();
     }
 

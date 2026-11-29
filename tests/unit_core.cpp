@@ -682,6 +682,9 @@ private slots:
         QTest::newRow("old [ai] ignored") << QStringLiteral("[ai]\ncommand = \"x\"\nanything = 5\n") << none;
         QTest::newRow("removed native_title_bar ignored") << QStringLiteral("[appearance]\nnative_title_bar = true\n") << none;
         QTest::newRow("removed new_window_opens_home ignored") << QStringLiteral("[general]\nnew_window_opens_home = true\n") << none;
+        QTest::newRow("removed per-kind Quick Look sizes ignored")
+            << QStringLiteral("[preview]\nquick_look_doc_width = 800\nquick_look_doc_height = 600\nquick_look_audio_width = 520\nquick_look_audio_height = 260\n")
+            << none;
         QTest::newRow("mac-only item accepted") << QStringLiteral("[general]\nskip_full_disk_access_prompt = true\n") << none;
 
         QTest::newRow("open_with ok") << QStringLiteral("[open_with]\nmd = \"/Applications/X.app\"\n\"tar.gz\" = \"x\"\n") << none;

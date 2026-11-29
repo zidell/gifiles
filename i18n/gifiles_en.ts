@@ -1241,22 +1241,6 @@ Changing it with + / − (⌘+ / ⌘−) while Quick Look is open, or dragging t
 Changing it with + / − (⌘+ / ⌘−) while Quick Look is open remembers it. Never more than 90% of the screen.</translation>
     </message>
     <message>
-        <source>퀵 뷰어에서 텍스트·문서·PDF 창의 너비. 창 크기를 끌어 바꾸면 기억합니다 (글자 크기는 그대로). 0이면 기본 크기 × quick_look_doc_scale.</source>
-        <translation>Width of the Quick Look window for text, documents and PDF. Dragging the window&apos;s size remembers it (the text size stays). 0 = base size × quick_look_doc_scale.</translation>
-    </message>
-    <message>
-        <source>위 창의 높이. 0이면 기본 크기 × quick_look_doc_scale.</source>
-        <translation>Height of the window above. 0 = base size × quick_look_doc_scale.</translation>
-    </message>
-    <message>
-        <source>퀵 뷰어에서 소리 파일 창의 너비. 창 크기를 끌어 바꾸거나 + / −로 바꾸면 기억합니다. 0이면 기본 크기 (520×260).</source>
-        <translation>Width of the Quick Look window for sound files. Dragging the window&apos;s size or + / − remembers it. 0 = base size (520×260).</translation>
-    </message>
-    <message>
-        <source>위 창의 높이. 0이면 기본 크기.</source>
-        <translation>Height of the window above. 0 = base size.</translation>
-    </message>
-    <message>
         <source>사이드바 &apos;최근 폴더&apos;에 보일 폴더 수. 0이면 숨깁니다.
 둘러보기만 한 폴더는 들어가지 않고, 무언가를 한 폴더만 들어갑니다: 항목을 복사·이동·만들기·이름 변경·삭제·압축 풀기 했거나,
 파일을 열었거나, &apos;선택한 항목들…&apos; 명령이나 터미널 명령(cd, ls 같은 이동·보기 말고)을 실행한 폴더.</source>

@@ -29,6 +29,7 @@
 #include <QPainter>
 #include <QScreen>
 #include <QScrollBar>
+#include <QSettings>
 #include <QVideoFrame>
 #include <QVideoSink>
 #include <QPlainTextEdit>
@@ -55,6 +56,7 @@ namespace {
 
 constexpr qint64 kMaxTextBytes = 512 * 1024;
 constexpr qint64 kSeekStepMs = 5000; // ← / → in Quick Look while sound or video plays
+constexpr auto kQuickLookSizeState = "quickLook/size";
 
 // Documents (prose) are shown wrapped in the UI font, other text (code, config) in the fixed-width
 // font; each with its own size from Settings → 미리보기.
@@ -1182,20 +1184,27 @@ QuickLookWindow::QuickLookWindow(QWidget *parent) : QWidget(parent, Qt::Tool)
 #endif
 }
 
-QSize QuickLookWindow::windowSizeFor(bool audio) const
+QSize QuickLookWindow::rememberedWindowSize() const
 {
-    Settings *s = Settings::instance();
-    const QSize stored(s->value(QString::fromLatin1(audio ? Settings::QuickLookAudioWidth : Settings::QuickLookDocWidth)).toInt(),
-                       s->value(QString::fromLatin1(audio ? Settings::QuickLookAudioHeight : Settings::QuickLookDocHeight)).toInt());
-    if (stored.width() > 0 && stored.height() > 0)
-        return stored;
-    if (audio)
-        return docBaseSize(true);
-    return (QSizeF(docBaseSize(false)) * (s->value(Settings::QuickLookDocScale).toInt() / 100.0)).toSize();
+    const QSize stored = QSettings().value(QString::fromLatin1(kQuickLookSizeState)).toSize();
+    return stored.width() > 0 && stored.height() > 0 ? stored : QSize();
 }
 
-// The user dragged the window's edge: an image or video follows it (and its scale against the
-// original is remembered); text, PDF and sound remember the window size, each kind its own.
+QSize QuickLookWindow::defaultWindowSize(bool audio) const
+{
+    if (audio)
+        return docBaseSize(true);
+    return (QSizeF(docBaseSize(false)) * (Settings::instance()->value(Settings::QuickLookDocScale).toInt() / 100.0)).toSize();
+}
+
+void QuickLookWindow::rememberWindowSize(const QSize &chosen)
+{
+    if (chosen.width() > 0 && chosen.height() > 0)
+        QSettings().setValue(QString::fromLatin1(kQuickLookSizeState), chosen);
+}
+
+// The user dragged the window's edge: every later file keeps that actual window size. An image or
+// video follows the drag and also remembers its scale against the original.
 void QuickLookWindow::resizeEvent(QResizeEvent *e)
 {
     QWidget::resizeEvent(e);
@@ -1219,6 +1228,7 @@ void QuickLookWindow::rememberUserSize()
     if (size() == m_appliedSize)
         return;
     m_appliedSize = size();
+    rememberWindowSize(size());
     Settings *s = Settings::instance();
     if (m_natural.isValid()) {
         const qreal k = m_preview->contentScale();
@@ -1226,10 +1236,6 @@ void QuickLookWindow::rememberUserSize()
             return;
         m_preview->setFitLimit(k);
         s->setValue(Settings::QuickLookScale, qBound(25, qRound(k * 100), 400));
-    } else {
-        const bool audio = m_preview->isAudio();
-        s->setValue(QString::fromLatin1(audio ? Settings::QuickLookAudioWidth : Settings::QuickLookDocWidth), width());
-        s->setValue(QString::fromLatin1(audio ? Settings::QuickLookAudioHeight : Settings::QuickLookDocHeight), height());
     }
 }
 
@@ -1256,8 +1262,10 @@ void QuickLookWindow::fitToContent(const QSize &natural)
     if (!scr->geometry().contains(center))
         center = browser ? browser->geometry().center() : scr->availableGeometry().center();
     const QRect avail = scr->availableGeometry();
-    // Text, PDF, sound and the rest: the size the user gave that kind, else a base size.
-    QSize want = windowSizeFor(m_preview->isAudio()).boundedTo(avail.size() * 0.9);
+    // Once the user chose a size, it wins for every kind and every following file.
+    const QSize remembered = rememberedWindowSize();
+    const bool keepWindowSize = remembered.isValid();
+    QSize want = (keepWindowSize ? remembered : defaultWindowSize(m_preview->isAudio())).boundedTo(avail.size() * 0.9);
     QSize content; // the size the image/video should get
     if (natural.isValid()) {
         // A shown window measures what surrounds the image/video; a window that hasn't been
@@ -1273,11 +1281,13 @@ void QuickLookWindow::fitToContent(const QSize &natural)
         const qreal fit = qMin(qreal(avail.width()) / natural.width(), qreal(avail.height()) / natural.height());
         const qreal k = qMin(Settings::instance()->value(Settings::QuickLookScale).toInt() / 100.0, 0.9 * fit);
         m_preview->setFitLimit(k);
-        const QSize c(qRound(natural.width() * k), qRound(natural.height() * k));
-        if (!chrome.isValid())
-            chrome = m_preview->chromeEstimate(qMax(c.width(), 360));
-        want = (c + chrome).expandedTo(QSize(360, 240));
-        content = c;
+        if (!keepWindowSize) {
+            const QSize c(qRound(natural.width() * k), qRound(natural.height() * k));
+            if (!chrome.isValid())
+                chrome = m_preview->chromeEstimate(qMax(c.width(), 360));
+            want = (c + chrome).expandedTo(QSize(360, 240));
+            content = c;
+        }
     }
     want = want.boundedTo(avail.size());
     QRect g(QPoint(), want);
@@ -1323,7 +1333,13 @@ void QuickLookWindow::placeAround(const QPoint &center)
 
 void QuickLookWindow::showPath(const QString &path)
 {
+    if (path != m_preview->path())
+        m_natural = QSize();
     m_preview->setPath(path);
+    // A video's size arrives with its first frame. Apply the user's window size before showing it,
+    // then the frame fills that window instead of replacing it with a newly calculated size.
+    if (m_preview->sizePending())
+        fitToContent(QSize());
     setWindowTitle(util::displayName(path));
     setWindowFilePath(path);
 }
@@ -1339,6 +1355,12 @@ qreal zoomKeyFactor(const QKeyEvent *e)
     if (Shortcuts::instance()->matches(QStringLiteral("퀵 뷰어 축소"), e))
         return 0.8;
     return 0;
+}
+
+bool extendsFileSelection(const QKeyEvent *e)
+{
+    const Qt::KeyboardModifiers modifiers = e->modifiers() & ~Qt::KeypadModifier;
+    return modifiers == Qt::ShiftModifier && (e->key() == Qt::Key_Up || e->key() == Qt::Key_Down);
 }
 } // namespace
 
@@ -1399,7 +1421,7 @@ bool QuickLookWindow::eventFilter(QObject *obj, QEvent *ev)
     auto *ke = static_cast<QKeyEvent *>(ev);
     if (ev->type() == QEvent::ShortcutOverride) {
         // Claim our keys so child widgets' and the main window's shortcuts don't run.
-        if (zoomKeyFactor(ke)) {
+        if (zoomKeyFactor(ke) || extendsFileSelection(ke)) {
             ke->accept();
             return true;
         }
@@ -1417,17 +1439,20 @@ bool QuickLookWindow::eventFilter(QObject *obj, QEvent *ev)
 bool QuickLookWindow::handleKey(QKeyEvent *e)
 {
     if (const qreal f = zoomKeyFactor(e)) {
-        // Images and videos: their scale; anything else: the window and its text. Each is
-        // remembered for the next file of its kind; the window follows, up to 90% of the screen
-        // (an image or video at that limit keeps its setting; text keeps growing inside).
+        // Every kind changes the one shared window size, up to 90% of the screen. Images/videos
+        // also change their content scale; documents also change their text scale.
         Settings *s = Settings::instance();
         const bool media = m_natural.isValid();
-        if (!media && m_preview->isAudio()) { // sound: only its window, remembered as a size
-            QSize next = (QSizeF(size()) * f).toSize().expandedTo(QSize(360, 160));
+        const auto rememberScaledWindow = [this](qreal factor, bool audio) {
+            if (m_sizeSave->isActive())
+                rememberUserSize();
+            QSize next = (QSizeF(size()) * factor).toSize().expandedTo(audio ? QSize(360, 160) : QSize(360, 240));
             if (screen())
                 next = next.boundedTo(screen()->availableGeometry().size() * 0.9);
-            s->setValue(Settings::QuickLookAudioWidth, next.width());
-            s->setValue(Settings::QuickLookAudioHeight, next.height());
+            rememberWindowSize(next);
+        };
+        if (!media && m_preview->isAudio()) { // sound: only its window, remembered as a size
+            rememberScaledWindow(f, true);
             fitToContent(m_natural);
             return true;
         }
@@ -1444,13 +1469,9 @@ bool QuickLookWindow::handleKey(QKeyEvent *e)
         int next = qBound(lo, int(std::lround(pct * f / 5.0) * 5), hi);
         if (next == pct)
             next = qBound(lo, pct + (f > 1 ? 5 : -5), hi);
-        if (!media && pct > 0) { // a dragged document window grows with its text
-            const int w = s->value(Settings::QuickLookDocWidth).toInt(), h = s->value(Settings::QuickLookDocHeight).toInt();
-            if (w > 0 && h > 0) {
-                s->setValue(Settings::QuickLookDocWidth, qRound(w * qreal(next) / pct));
-                s->setValue(Settings::QuickLookDocHeight, qRound(h * qreal(next) / pct));
-            }
-        }
+        if (next == pct)
+            return true;
+        rememberScaledWindow(qreal(next) / pct, false);
         s->setValue(QString::fromLatin1(key), next);
         fitToContent(m_natural);
         return true;
@@ -1464,9 +1485,11 @@ bool QuickLookWindow::handleKey(QKeyEvent *e)
         m_preview->seekBy(matches("미디어 뒤로 탐색") ? -kSeekStepMs : kSeekStepMs);
         return true;
     }
-    if (matches("퀵 뷰어 이전 항목") || matches("퀵 뷰어 다음 항목")) {
+    const bool extend = extendsFileSelection(e);
+    if (extend || matches("퀵 뷰어 이전 항목") || matches("퀵 뷰어 다음 항목")) {
         if (m_target) {
-            QKeyEvent copy(QEvent::KeyPress, matches("퀵 뷰어 이전 항목") ? Qt::Key_Up : Qt::Key_Down, Qt::NoModifier);
+            const bool previous = extend ? e->key() == Qt::Key_Up : matches("퀵 뷰어 이전 항목");
+            QKeyEvent copy(QEvent::KeyPress, previous ? Qt::Key_Up : Qt::Key_Down, extend ? Qt::ShiftModifier : Qt::NoModifier);
             QCoreApplication::sendEvent(m_target, &copy);
         }
         return true;

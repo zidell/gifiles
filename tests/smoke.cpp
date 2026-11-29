@@ -471,6 +471,12 @@ private slots:
         QTest::keyClick(ql, Qt::Key_Up); // forwarded to the list
         QTRY_COMPARE(ql->preview()->path(), p("notes.txt"));
         shot("5-quicklook-text", ql);
+        QTest::keyClick(ql, Qt::Key_Down, Qt::ShiftModifier); // range selection while Quick Look stays open
+        QTRY_COMPARE(tab()->selectedPaths().size(), 2);
+        QVERIFY(tab()->selectedPaths().contains(p("notes.txt")));
+        QVERIFY(tab()->selectedPaths().contains(p("photo.png")));
+        QTRY_COMPARE(ql->preview()->path(), p("photo.png"));
+        QVERIFY(ql->isVisible());
         QTest::keyClick(ql, Qt::Key_Escape);
         QTRY_VERIFY(!ql->isVisible());
     }
@@ -1904,16 +1910,17 @@ private slots:
 
     void quickLookRemembersDraggedSize()
     {
-        // Dragging the window's edge is remembered per kind: an image as its scale against the
-        // original, a document and a sound as the window size (the document's text stays).
+        // Dragging the window's edge chooses one actual size that every following file keeps.
+        // Media also remembers its content scale; a document drag leaves its text size alone.
         Settings *s = Settings::instance();
+        QSettings state;
+        state.remove(QStringLiteral("quickLook/size"));
         s->setValue(Settings::QuickLookScale, 100);
         s->setValue(Settings::QuickLookDocScale, 100);
-        const auto restore = qScopeGuard([s] {
+        const auto restore = qScopeGuard([s, &state] {
             s->setValue(Settings::QuickLookScale, 100);
-            for (const char *k : {Settings::QuickLookDocWidth, Settings::QuickLookDocHeight, Settings::QuickLookAudioWidth,
-                                  Settings::QuickLookAudioHeight})
-                s->remove(QString::fromLatin1(k));
+            s->setValue(Settings::QuickLookDocScale, 100);
+            state.remove(QStringLiteral("quickLook/size"));
         });
         QDir().mkpath(p(QStringLiteral("drag")));
         QImage img(200, 100, QImage::Format_RGB32);
@@ -1941,48 +1948,61 @@ private slots:
             QTRY_VERIFY(!ql->isVisible());
         };
 
-        // Image: the picture follows the window; its scale is remembered for the next image.
+        // Image: the picture follows the drag, and the next differently shaped image keeps the
+        // actual window rather than recomputing a smaller one from the image's dimensions.
         QuickLookWindow *ql = open(QStringLiteral("a.png"));
         QVERIFY(ql);
         ZoomArea *area = ql->findChild<ZoomArea *>();
         QTRY_COMPARE(area->widget()->size(), QSize(200, 100));
-        ql->resize(ql->size() * 1.5); // the user drags the corner: the picture grows as much, 150%
+        const QSize imageWindow = ql->size() * 1.5;
+        ql->resize(imageWindow); // the user drags the corner: the picture grows as much, 150%
         QTRY_COMPARE(area->widget()->size(), QSize(300, 150));
         QTRY_COMPARE(s->value(Settings::QuickLookScale).toInt(), 150);
+        QTRY_COMPARE(state.value(QStringLiteral("quickLook/size")).toSize(), imageWindow);
         closeIt(ql);
-        QVERIFY(open(QStringLiteral("b.png")));
+        ql = open(QStringLiteral("b.png"));
+        QVERIFY(ql);
+        QTRY_COMPARE(ql->size(), imageWindow);
         QTRY_COMPARE(area->widget()->size(), QSize(150, 150));
         closeIt(ql);
 
-        // Document: the window size, not the text.
-        QVERIFY(open(QStringLiteral("note.txt")));
+        // A document inherits the same window. Dragging it changes the shared window size, not text.
+        ql = open(QStringLiteral("note.txt"));
+        QVERIFY(ql);
+        QTRY_COMPARE(ql->size(), imageWindow);
         auto *text = ql->findChild<QPlainTextEdit *>();
         QTRY_VERIFY(text && text->isVisible());
         const qreal font = text->font().pointSizeF();
         const QSize doc = ql->size() - QSize(120, 100);
         ql->resize(doc);
-        QTRY_COMPARE(s->value(Settings::QuickLookDocWidth).toInt(), doc.width());
-        QCOMPARE(s->value(Settings::QuickLookDocHeight).toInt(), doc.height());
+        QTRY_COMPARE(state.value(QStringLiteral("quickLook/size")).toSize(), doc);
         QCOMPARE(s->value(Settings::QuickLookDocScale).toInt(), 100);
         closeIt(ql);
-        QVERIFY(open(QStringLiteral("note.txt")));
+        ql = open(QStringLiteral("note.txt"));
+        QVERIFY(ql);
         QTRY_COMPARE(ql->size(), doc);
         QCOMPARE(text->font().pointSizeF(), font);
         closeIt(ql);
 
-        // Sound: its own window size, by dragging or + / −.
-        QVERIFY(open(QStringLiteral("tone.mp3")));
+        // Sound inherits it too; its drag and + / − update that same shared size.
+        ql = open(QStringLiteral("tone.mp3"));
+        QVERIFY(ql);
         QTRY_VERIFY(ql->preview()->isAudio());
+        QTRY_COMPARE(ql->size(), doc);
         const QSize sound(600, 320);
         ql->resize(sound);
-        QTRY_COMPARE(s->value(Settings::QuickLookAudioWidth).toInt(), sound.width());
-        QCOMPARE(s->value(Settings::QuickLookAudioHeight).toInt(), sound.height());
-        QCOMPARE(s->value(Settings::QuickLookDocWidth).toInt(), doc.width()); // documents keep theirs
+        QTRY_COMPARE(state.value(QStringLiteral("quickLook/size")).toSize(), sound);
         closeIt(ql);
-        QVERIFY(open(QStringLiteral("tone.mp3")));
+        ql = open(QStringLiteral("note.txt"));
+        QVERIFY(ql);
+        QTRY_COMPARE(ql->size(), sound);
+        closeIt(ql);
+        ql = open(QStringLiteral("tone.mp3"));
+        QVERIFY(ql);
         QTRY_COMPARE(ql->size(), sound);
         QTest::keyClick(ql, Qt::Key_Equal); // +
-        QTRY_COMPARE(s->value(Settings::QuickLookAudioWidth).toInt(), qMin(750, int(ql->screen()->availableGeometry().width() * 0.9)));
+        QTRY_COMPARE(state.value(QStringLiteral("quickLook/size")).toSize(), ql->size());
+        QVERIFY(ql->width() >= sound.width());
         QCOMPARE(s->value(Settings::QuickLookDocScale).toInt(), 100); // not the documents' scale
         closeIt(ql);
         tab()->navigate(m_tmp.path());

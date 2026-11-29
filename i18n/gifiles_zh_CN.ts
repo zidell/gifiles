@@ -1240,22 +1240,6 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
 快速查看打开时用 + / − (⌘+ / ⌘−) 调整会被记住。不会超过屏幕的 90%。</translation>
     </message>
     <message>
-        <source>퀵 뷰어에서 텍스트·문서·PDF 창의 너비. 창 크기를 끌어 바꾸면 기억합니다 (글자 크기는 그대로). 0이면 기본 크기 × quick_look_doc_scale.</source>
-        <translation>快速查看中文本、文档、PDF 窗口的宽度。拖动窗口大小会被记住 (文字大小不变)。0 表示基本大小 × quick_look_doc_scale。</translation>
-    </message>
-    <message>
-        <source>위 창의 높이. 0이면 기본 크기 × quick_look_doc_scale.</source>
-        <translation>上述窗口的高度。0 表示基本大小 × quick_look_doc_scale。</translation>
-    </message>
-    <message>
-        <source>퀵 뷰어에서 소리 파일 창의 너비. 창 크기를 끌어 바꾸거나 + / −로 바꾸면 기억합니다. 0이면 기본 크기 (520×260).</source>
-        <translation>快速查看中声音文件窗口的宽度。拖动窗口大小或用 + / − 调整会被记住。0 表示基本大小 (520×260)。</translation>
-    </message>
-    <message>
-        <source>위 창의 높이. 0이면 기본 크기.</source>
-        <translation>上述窗口的高度。0 表示基本大小。</translation>
-    </message>
-    <message>
         <source>사이드바 &apos;최근 폴더&apos;에 보일 폴더 수. 0이면 숨깁니다.
 둘러보기만 한 폴더는 들어가지 않고, 무언가를 한 폴더만 들어갑니다: 항목을 복사·이동·만들기·이름 변경·삭제·압축 풀기 했거나,
 파일을 열었거나, &apos;선택한 항목들…&apos; 명령이나 터미널 명령(cd, ls 같은 이동·보기 말고)을 실행한 폴더.</source>

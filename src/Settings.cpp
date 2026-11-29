@@ -152,15 +152,6 @@ const QList<Item> &items()
          Gifiles::tr("퀵 뷰어(Space)에서 텍스트·문서·PDF 등 이미지·영상·소리가 아닌 파일의 글자 크기와 창 크기 (기본 크기의 %).\n"
                         "퀵 뷰어가 열린 채 + / − (⌘+ / ⌘−)로 바꾸면 그 크기를 기억합니다. 화면의 90%를 넘지는 않습니다."),
          {}, 50, 300, QStringLiteral("%")},
-        {Settings::QuickLookDocWidth, Type::Int, 0,
-         Gifiles::tr("퀵 뷰어에서 텍스트·문서·PDF 창의 너비. 창 크기를 끌어 바꾸면 기억합니다 (글자 크기는 그대로). 0이면 기본 크기 × quick_look_doc_scale."),
-         {}, 0, 10000, QStringLiteral("px")},
-        {Settings::QuickLookDocHeight, Type::Int, 0, Gifiles::tr("위 창의 높이. 0이면 기본 크기 × quick_look_doc_scale."), {}, 0, 10000,
-         QStringLiteral("px")},
-        {Settings::QuickLookAudioWidth, Type::Int, 0,
-         Gifiles::tr("퀵 뷰어에서 소리 파일 창의 너비. 창 크기를 끌어 바꾸거나 + / −로 바꾸면 기억합니다. 0이면 기본 크기 (520×260)."),
-         {}, 0, 10000, QStringLiteral("px")},
-        {Settings::QuickLookAudioHeight, Type::Int, 0, Gifiles::tr("위 창의 높이. 0이면 기본 크기."), {}, 0, 10000, QStringLiteral("px")},
         {Settings::MediaVolume, Type::Int, 80, Gifiles::tr("소리·영상 재생 볼륨. 미리보기의 볼륨 막대로 바꾸면 기억합니다."), {}, 0, 100,
          QStringLiteral("%")},
         {Settings::PreviewTextFontSize, Type::Int, 12, Gifiles::tr("코드·설정 파일 미리보기의 글꼴 크기 (고정폭 글꼴)."), {}, 9, 32,
@@ -498,6 +489,9 @@ QMap<QString, QVariant> readDocument(const toml::Document &doc, QStringList &pro
                 continue; // removed (the unified title bar always; BetterTouchTool works with it since its hit-test fix)
             if (key == QLatin1String("general/new_window_opens_home"))
                 continue; // removed: a new window always starts at the current tab's folder
+            if (key == QLatin1String("preview/quick_look_doc_width") || key == QLatin1String("preview/quick_look_doc_height") ||
+                key == QLatin1String("preview/quick_look_audio_width") || key == QLatin1String("preview/quick_look_audio_height"))
+                continue; // removed: one QSettings window size now follows every Quick Look content kind
             if (table == kShortcuts) {
                 const QString id = Shortcuts::currentId(kv.key()); // a renamed item keeps the user's keys
                 const auto &all = Shortcuts::entries();

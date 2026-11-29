@@ -270,14 +270,14 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   (`FolderTree::setDrive`, until the app quits). The panel is NCD's blue screen (`#142d7f`, white text, a light cyan bar) in both light and dark mode (`Theme::Colors::tree*`).
 - **Archives:** opening a .zip/.tar.* etc. expands it next to the archive inside Gifiles
   (`Job::Extract`, undo trashes the result) unless the user set "항상 이 앱으로 열기" for it.
-- **Quick Look size:** text, PDF and other content get a base size (900×680) times
-  `preview.quick_look_doc_scale`; + / − change it (window up to 90% of the screen, the text keeps scaling
-  past that). Sound has its own window (520×260). Dragging the window's edge is remembered per kind
-  (`QuickLookWindow::resizeEvent`: any size other than the one the window was given came from the user):
-  documents and sound keep that window size (`preview.quick_look_doc_width/height`,
-  `preview.quick_look_audio_width/height`, 0 = base; a document's text stays, its + / − scale the stored size too;
-  + / − on sound change its size), an image/video grows by as much as the window did and its scale against
-  the original becomes `preview.quick_look_scale`. Volume (`preview.volume`) is a slider in the media controls, remembered; a click on the seek or volume bar
+- **Quick Look size:** until the user resizes it, images/videos use their natural size and text, PDF and
+  other content use a 900×680 base (`preview.quick_look_doc_scale`); sound starts at 520×260. Once the user
+  drags the edge or presses + / −, that actual window size is stored as window state (`QSettings`
+  `quickLook/size`) and every following image, video, document and sound keeps it, including a video before
+  its first frame arrives. The old per-kind config widths/heights are accepted silently but removed. A media
+  drag also updates its original-relative `preview.quick_look_scale`; + / − changes the shared window and the
+  media scale or document text scale together. Shift+↑ / Shift+↓ while Quick Look is open extends the file
+  view selection and previews its moving current item. Volume (`preview.volume`) is a slider in the media controls, remembered; a click on the seek or volume bar
   jumps there (`jumpOnClick`); ← / → seek 5 s while sound or video is shown (↑ / ↓ still move the selection).
   The file last played goes on where it stopped when shown again (Quick Look closed, or another file
   shown in between); played to the end, or the browser left its folder (`forgetPlaybackOutside`) → from the start.
@@ -285,11 +285,12 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   own packages, which CI ships, would pick FFmpeg, where the resume below never goes on.
   On macOS a fresh file seeks only to whole seconds (Qt's AVFoundation player), so `beginResume` seeks to
   the second, plays unseen and muted until the position moves, then seeks to the exact spot.
-  Images/videos open at their own size times the remembered scale
-  (config.toml `preview.quick_look_scale`, 100% by default; + / − or ⌘+ / ⌘− in Quick Look change it
-  in 5% steps and resize the window), capped at 90% of the monitor **the browser window is on**
-  (never the panel's own `screen()`), along the side that reaches the edge first. The content is
-  fitted up to that scale (`ZoomArea::setFitLimit`); a click toggles 100% (magnifier cursor shows
+  Before the user chooses a shared window size, images/videos open at their own size times the
+  remembered scale (config.toml `preview.quick_look_scale`, 100% by default), capped at 90% of the
+  monitor **the browser window is on** (never the panel's own `screen()`), along the side that
+  reaches the edge first. Afterwards the window stays fixed and each new image/video is fitted
+  inside it up to that scale (`ZoomArea::setFitLimit`); + / − or ⌘+ / ⌘− change both in 5% steps.
+  A click toggles 100% (magnifier cursor shows
   the direction; cursors are reset when the window hides — macOS kept the magnifier). The details
   line shows the resolution. No open/close animation.
 - **Text size:** ⌘+ / ⌘− / ⌘0 set the file views' font (`view.font_size`, 0 = system); list rows

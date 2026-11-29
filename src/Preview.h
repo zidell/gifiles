@@ -180,7 +180,7 @@ public:
     void showPath(const QString &path);
     PreviewWidget *preview() const { return m_preview; }
     void setForwardTarget(QWidget *w) { m_target = w; }
-    // Where the window appears (its size comes from the content and the remembered scales).
+    // Where the window appears (the last size chosen by the user wins over content sizing).
     void placeAround(const QPoint &center);
     // Shows the window immediately; content whose size is still loading adjusts in place later.
     void present();
@@ -199,7 +199,9 @@ protected:
 private:
     bool handleKey(QKeyEvent *e);
     void fitToContent(const QSize &natural);
-    QSize windowSizeFor(bool audio) const; // text, PDF, sound, …: remembered or base size
+    QSize rememberedWindowSize() const;
+    QSize defaultWindowSize(bool audio) const;
+    void rememberWindowSize(const QSize &size);
     void rememberUserSize();
     void unsetZoomCursors();
     PreviewWidget *m_preview;

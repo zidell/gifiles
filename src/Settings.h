@@ -34,11 +34,6 @@ public:
     static constexpr const char *FontSize = "view/font_size";                 // file views, pt; 0 = system
     static constexpr const char *QuickLookScale = "preview/quick_look_scale"; // % of the natural size
     static constexpr const char *QuickLookDocScale = "preview/quick_look_doc_scale"; // % of the base window size and text
-    // Quick Look window size the user chose by dragging (or + / − on sound), px; 0 = the base size.
-    static constexpr const char *QuickLookDocWidth = "preview/quick_look_doc_width";
-    static constexpr const char *QuickLookDocHeight = "preview/quick_look_doc_height";
-    static constexpr const char *QuickLookAudioWidth = "preview/quick_look_audio_width";
-    static constexpr const char *QuickLookAudioHeight = "preview/quick_look_audio_height";
     static constexpr const char *MediaVolume = "preview/volume";              // audio/video volume, %
     static constexpr const char *Language = "general/language";               // "system" | "ko" | "en" | "ja" | "zh_CN"
     static constexpr const char *RestoreSession = "general/restore_session";
