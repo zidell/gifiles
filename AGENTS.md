@@ -276,8 +276,10 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   `quickLook/size`) and every following image, video, document and sound keeps it, including a video before
   its first frame arrives. The old per-kind config widths/heights are accepted silently but removed. A media
   drag also updates its original-relative `preview.quick_look_scale`; + / − changes the shared window and the
-  media scale or document text scale together. Shift+↑ / Shift+↓ while Quick Look is open extends the file
-  view selection and previews its moving current item. Volume (`preview.volume`) is a slider in the media controls, remembered; a click on the seek or volume bar
+  media scale or document text scale together. Arrow keys in a gallery are forwarded unchanged so its current
+  row/column layout chooses the next tile; list and column views keep previous/next normalization.
+  Shift+↑ / Shift+↓ while Quick Look is open extends the file view selection and previews its moving
+  current item. Volume (`preview.volume`) is a slider in the media controls, remembered; a click on the seek or volume bar
   jumps there (`jumpOnClick`); ← / → seek 5 s while sound or video is shown (↑ / ↓ still move the selection).
   The file last played goes on where it stopped when shown again (Quick Look closed, or another file
   shown in between); played to the end, or the browser left its folder (`forgetPlaybackOutside`) → from the start.
@@ -312,6 +314,10 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   date/size/kind are text at 0.5 opacity; long names elide in the middle.
 - **Per-folder view memory:** mode, sort, column sizes and icon size are saved per folder
   (`folders.ini`) only on real user changes; tests reset the scratch folder in `init()`.
+- **Gallery scrolling:** all file views use pixel scrolling so touchpad deltas stay one-for-one.
+  `setIconSize` gives the gallery scrollbar an explicit single step of one tile row divided by
+  `QApplication::wheelScrollLines()`: a discrete wheel notch moves about one row instead of Qt's
+  automatic one-tile step being multiplied into the usual three rows. Recompute it with icon size.
 - **macOS protected folders:** don't read inside Desktop/Documents/Downloads unless the user opens
   them (e.g. the sidebar uses drawn glyphs, not the folders' own icons) — that triggers permission
   prompts at launch.

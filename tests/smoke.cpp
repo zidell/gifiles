@@ -40,6 +40,7 @@
 #include <QInputMethodEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QListWidget>
 #include <QClipboard>
 #include <QMenu>
@@ -477,6 +478,39 @@ private slots:
         QVERIFY(tab()->selectedPaths().contains(p("photo.png")));
         QTRY_COMPARE(ql->preview()->path(), p("photo.png"));
         QVERIFY(ql->isVisible());
+        QTest::keyClick(ql, Qt::Key_Escape);
+        QTRY_VERIFY(!ql->isVisible());
+
+        // In a gallery, Quick Look sends the actual direction to the grid. Its Right result must
+        // match Right in the visible gallery, not the different tile reached by Down (the old
+        // previous/next normalization).
+        tab()->setMode(BrowserTab::Gallery, true);
+        auto *gallery = qobject_cast<QListView *>(tab()->view());
+        QVERIFY(gallery);
+        const QModelIndex start = gallery->model()->index(0, 0, gallery->rootIndex());
+        QVERIFY(start.isValid());
+        const QString startPath = static_cast<FileProxy *>(gallery->model())->filePath(start);
+        tab()->selectPaths({startPath});
+        QTRY_COMPARE(tab()->currentItemPath(), startPath);
+        QTest::keyClick(gallery, Qt::Key_Right);
+        const QString rightPath = tab()->currentItemPath();
+        tab()->selectPaths({startPath});
+        QTest::keyClick(gallery, Qt::Key_Down);
+        const QString downPath = tab()->currentItemPath();
+        QVERIFY(!rightPath.isEmpty());
+        QVERIFY(!downPath.isEmpty());
+        QVERIFY(rightPath != downPath); // the fixture spans at least two rows and columns
+
+        tab()->selectPaths({startPath});
+        tab()->focusView();
+        emit tab()->quickLookRequested();
+        QTRY_VERIFY(ql->isVisible());
+        QTest::keyClick(ql, Qt::Key_Right);
+        QTRY_COMPARE(tab()->currentItemPath(), rightPath);
+        QTRY_COMPARE(ql->preview()->path(), rightPath);
+        QTest::keyClick(ql, Qt::Key_Left);
+        QTRY_COMPARE(tab()->currentItemPath(), startPath);
+        QTRY_COMPARE(ql->preview()->path(), startPath);
         QTest::keyClick(ql, Qt::Key_Escape);
         QTRY_VERIFY(!ql->isVisible());
     }
@@ -4217,6 +4251,34 @@ private slots:
             QVERIFY(!img.isNull());
             shot(QStringLiteral("gallery-long-names-%1").arg(QLatin1String(mode)));
         }
+    }
+
+    void galleryWheelMovesOneTileRow()
+    {
+        const auto restore = qScopeGuard([this] {
+            tab()->setMode(BrowserTab::List, true);
+            tab()->navigate(m_tmp.path());
+            QDir(p("gallery-scroll")).removeRecursively();
+        });
+        QVERIFY(makeFixture(QStringLiteral("gallery-scroll")));
+        for (int i = 0; i < 60; ++i)
+            write(QStringLiteral("gallery-scroll/item-%1.txt").arg(i, 2, 10, QLatin1Char('0')), "x");
+        tab()->navigate(p("gallery-scroll"));
+        tab()->setMode(BrowserTab::Gallery, true);
+        QTRY_COMPARE(tab()->itemCount(), 60);
+        auto *gallery = qobject_cast<QListView *>(tab()->view());
+        QVERIFY(gallery);
+        gallery->doItemsLayout();
+        QScrollBar *scroll = gallery->verticalScrollBar();
+        QTRY_VERIFY(scroll->maximum() > 0);
+
+        scroll->setValue(0);
+        const QPointF local = gallery->viewport()->rect().center();
+        QWheelEvent wheel(local, gallery->viewport()->mapToGlobal(local), QPoint(), QPoint(0, -120), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(gallery->viewport(), &wheel);
+        const int rowHeight = gallery->gridSize().height();
+        QVERIFY(qAbs(scroll->value() - rowHeight) <= qMax(1, QApplication::wheelScrollLines()));
     }
 
     // Terminal tabs dragged into another order keep each tab with its shell; a click on a tab of the

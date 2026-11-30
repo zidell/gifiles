@@ -36,6 +36,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRubberBand>
+#include <QScrollBar>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -1164,7 +1165,14 @@ void BrowserTab::setIconSize(int size, bool remember)
     m_iconSize = qBound(32, size, 256);
     m_gallery->setIconSize(QSize(m_iconSize, m_iconSize));
     const int lineH = m_gallery->fontMetrics().height() + 2;
-    m_gallery->setGridSize(QSize(m_iconSize + 48, m_iconSize + 16 + 14 + 2 * lineH));
+    const QSize grid(m_iconSize + 48, m_iconSize + 16 + 14 + 2 * lineH);
+    m_gallery->setGridSize(grid);
+    // In ScrollPerPixel mode Qt's automatic single step is one whole tile. A conventional wheel
+    // notch then applies wheelScrollLines() of those steps (normally three rows), which is much
+    // faster than the list view. Keep touchpad pixel deltas intact while making one wheel notch
+    // approximately one gallery row.
+    const int lines = qMax(1, QApplication::wheelScrollLines());
+    m_gallery->verticalScrollBar()->setSingleStep(qMax(1, grid.height() / lines));
     if (remember)
         saveFolderPrefs();
 }

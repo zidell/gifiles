@@ -20,6 +20,7 @@
 #include <QKeyEvent>
 #include <QApplication>
 #include <QLabel>
+#include <QListView>
 #include <QLocale>
 #include <QMediaMetaData>
 #include <QMediaPlayer>
@@ -1493,7 +1494,14 @@ bool QuickLookWindow::handleKey(QKeyEvent *e)
     if (extend || matches("퀵 뷰어 이전 항목") || matches("퀵 뷰어 다음 항목")) {
         if (m_target) {
             const bool previous = extend ? e->key() == Qt::Key_Up : matches("퀵 뷰어 이전 항목");
-            QKeyEvent copy(QEvent::KeyPress, previous ? Qt::Key_Up : Qt::Key_Down, extend ? Qt::ShiftModifier : Qt::NoModifier);
+            int key = previous ? Qt::Key_Up : Qt::Key_Down;
+            // A gallery is a two-dimensional layout: let its QListView choose the tile in the
+            // pressed direction using the current column count. Lists and columns keep treating
+            // left/up as previous and right/down as next.
+            if (auto *gallery = qobject_cast<QListView *>(m_target); gallery && gallery->viewMode() == QListView::IconMode
+                && (e->key() == Qt::Key_Left || e->key() == Qt::Key_Right || e->key() == Qt::Key_Up || e->key() == Qt::Key_Down))
+                key = e->key();
+            QKeyEvent copy(QEvent::KeyPress, key, extend ? Qt::ShiftModifier : Qt::NoModifier);
             QCoreApplication::sendEvent(m_target, &copy);
         }
         return true;
