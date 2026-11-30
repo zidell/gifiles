@@ -55,14 +55,12 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
                       win = QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "윈도우"));
         QList<Entry> l = {
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "새로운 윈도우")), file, L{"Ctrl+N"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "새로운 탭")), file, L{"Ctrl+T"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "새로운 폴더")), file, L{"Ctrl+Shift+N"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "선택 항목으로 새로운 폴더")), file, mac ? L{"Ctrl+Meta+N"} : L{"Ctrl+Alt+N"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "열기")), file, L{"Ctrl+Down"}, QStringLiteral("files")),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "다음으로 열기…")), file, L{}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "새로운 탭에서 열기")), file, mac ? L{"Ctrl+Meta+O"} : L{"Ctrl+Alt+O"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "탭 닫기")), file, L{"Ctrl+W"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "윈도우 닫기")), file, L{"Ctrl+Shift+W"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "새로운 윈도우에서 열기")), file, mac ? L{"Ctrl+Meta+O"} : L{"Ctrl+Alt+O"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "윈도우 닫기")), file, L{"Ctrl+W"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "정보 가져오기")), file, L{"Ctrl+I"}),
             e(util::revealActionId(), file, L{}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "이름 변경")), file, L{"Return"}, QStringLiteral("files")),
@@ -82,10 +80,9 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "경로 복사")), edit, L{"Ctrl+Alt+C"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "전체 선택")), edit, L{"Ctrl+A"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "찾기")), edit, L{"Ctrl+F"}),
-            // Option/Alt distinguishes view changes from the numbered tab shortcuts.
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "갤러리로")), view, L{"Ctrl+Alt+1"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "목록으로")), view, L{"Ctrl+Alt+2"}),
-            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컬럼으로")), view, L{"Ctrl+Alt+3"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "갤러리로")), view, L{"Ctrl+1"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "목록으로")), view, L{"Ctrl+2"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컬럼으로")), view, L{"Ctrl+3"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "숨김 파일 보기")), view, L{"Ctrl+Shift+.", "Ctrl+Shift+>", "Ctrl+>"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "사이드바 보기")), view, mac ? L{"Ctrl+Meta+S"} : L{"Ctrl+Alt+S"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "미리보기 보기")), view, L{"Ctrl+Shift+P"}),
@@ -112,9 +109,10 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "폴더로 이동…")), go, L{"Ctrl+Shift+G"})
           << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "폴더 트리")), go, L{"`"}, QStringLiteral("files"))
           << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "최소화")), win, L{"Ctrl+M"})
-          << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "모든 윈도우 합치기")), win, L{})
-          << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "다음 탭 보기")), win, mac ? L{"Meta+Tab", "Ctrl+}"} : L{"Ctrl+Tab", "Ctrl+}"})
-          << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "이전 탭 보기")), win, mac ? L{"Meta+Shift+Tab", "Ctrl+{"} : L{"Ctrl+Shift+Tab", "Ctrl+{"})
+          << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "다음 터미널 탭")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 조작")),
+               mac ? L{"Meta+Tab", "Ctrl+}"} : L{"Ctrl+Tab", "Ctrl+}"}, QStringLiteral("terminal"))
+          << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "이전 터미널 탭")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 조작")),
+               mac ? L{"Meta+Shift+Tab", "Ctrl+{"} : L{"Ctrl+Shift+Tab", "Ctrl+{"}, QStringLiteral("terminal"))
           << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "전체 디스크 접근 권한…")), win, L{});
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "폴더 펼치기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "파일뷰 조작")), L{"Right"}, QStringLiteral("files"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "폴더 접기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "파일뷰 조작")), L{"Left"}, QStringLiteral("files"));
@@ -137,15 +135,7 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "미디어 재생·일시정지")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "퀵 뷰어 조작")), L{"Return"}, QStringLiteral("preview"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 새 탭")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 조작")), L{"Ctrl+T"}, QStringLiteral("terminal"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 닫기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "터미널 조작")), L{"Ctrl+W"}, QStringLiteral("terminal"));
-        for (const char *id : {QT_TRANSLATE_NOOP("Gifiles", "파일 탭 1"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 2"),
-                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 3"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 4"),
-                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 5"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 6"),
-                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 7"), QT_TRANSLATE_NOOP("Gifiles", "파일 탭 8"),
-                               QT_TRANSLATE_NOOP("Gifiles", "파일 탭 9")}) {
-            const QString name = QString::fromUtf8(id);
-            l << e(name, win, L{QStringLiteral("Ctrl+") + name.right(1)}, QStringLiteral("files"));
-        }
-        // ⌘1–⌘9 (Ctrl elsewhere) pick a tab in the focused pane.
+        // ⌘1–⌘9 (Ctrl elsewhere) pick a terminal tab while the terminal has focus.
         for (const char *id : {QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 1"), QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 2"),
                                QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 3"), QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 4"),
                                QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 5"), QT_TRANSLATE_NOOP("Gifiles", "터미널 탭 6"),
@@ -170,7 +160,7 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "이름 변경 취소")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "이름 변경 조작")), L{"Esc"}, QStringLiteral("rename"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 열기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"O"}, QStringLiteral("menu"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 다음으로 열기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"H"}, QStringLiteral("menu"));
-        l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 새로운 탭에서 열기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"E"}, QStringLiteral("menu"));
+        l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 새로운 윈도우에서 열기")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"E"}, QStringLiteral("menu"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 퀵 뷰어")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"Q"}, QStringLiteral("menu"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 외부 파일관리자")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"I"}, QStringLiteral("menu"));
         l << e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 이름 변경")), QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "컨텍스트 메뉴 조작")), L{"M"}, QStringLiteral("menu"));
@@ -220,12 +210,18 @@ void Shortcuts::add(QAction *action, const QString &id)
 
 QString Shortcuts::currentId(const QString &id)
 {
-    // 훑어보기 became 퀵 뷰어; the context menu's 새 탭에서 열기 took the menu's name.
+    // Renamed commands keep the user's configured keys.
     static const QString oldQuick = QStringLiteral("훑어보기");
     if (id.contains(oldQuick))
         return QString(id).replace(oldQuick, QStringLiteral("퀵 뷰어"));
-    if (id == QStringLiteral("컨텍스트 메뉴 새 탭에서 열기"))
-        return QStringLiteral("컨텍스트 메뉴 새로운 탭에서 열기");
+    if (id == QStringLiteral("새로운 탭에서 열기"))
+        return QStringLiteral("새로운 윈도우에서 열기");
+    if (id == QStringLiteral("다음 탭 보기"))
+        return QStringLiteral("다음 터미널 탭");
+    if (id == QStringLiteral("이전 탭 보기"))
+        return QStringLiteral("이전 터미널 탭");
+    if (id == QStringLiteral("컨텍스트 메뉴 새 탭에서 열기") || id == QStringLiteral("컨텍스트 메뉴 새로운 탭에서 열기"))
+        return QStringLiteral("컨텍스트 메뉴 새로운 윈도우에서 열기");
     return id;
 }
 

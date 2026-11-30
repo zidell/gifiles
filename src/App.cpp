@@ -66,27 +66,27 @@ void App::restoreSession()
     const QVariantList wins = s.value(QStringLiteral("session/windows")).toList();
     for (const QVariant &v : wins) {
         QVariantMap m = v.toMap();
-        // Tabs whose folder is gone are left out; their views and the current tab follow the rest.
+        QString path = m.value(QStringLiteral("path")).toString();
+        // A pre-removal session can contain several file tabs. Keep the saved current one (or the
+        // nearest remaining folder) as this window's sole browser.
         const QStringList tabs = m.value(QStringLiteral("tabs")).toStringList();
-        const QVariantList modes = m.value(QStringLiteral("modes")).toList();
         const int current = m.value(QStringLiteral("current")).toInt();
-        QStringList paths;
-        QVariantList keptModes;
-        int keptCurrent = -1; // the current tab, or the next one left (as when a tab is closed)
-        for (int i = 0; i < tabs.size(); ++i) {
-            if (!QFileInfo(tabs[i]).isDir())
-                continue;
-            if (i >= current && keptCurrent < 0)
-                keptCurrent = int(paths.size());
-            paths << tabs[i];
-            if (i < modes.size())
-                keptModes << modes[i];
+        if (!QFileInfo(path).isDir()) {
+            path.clear();
+            for (int distance = 0; distance < tabs.size() && path.isEmpty(); ++distance) {
+                for (const int i : {current + distance, current - distance})
+                    if (i >= 0 && i < tabs.size() && QFileInfo(tabs[i]).isDir()) {
+                        path = tabs[i];
+                        const QVariantList modes = m.value(QStringLiteral("modes")).toList();
+                        if (i < modes.size())
+                            m.insert(QStringLiteral("mode"), modes[i]);
+                        break;
+                    }
+            }
         }
-        if (paths.isEmpty())
+        if (!QFileInfo(path).isDir())
             continue;
-        m.insert(QStringLiteral("modes"), keptModes);
-        m.insert(QStringLiteral("current"), keptCurrent < 0 ? int(paths.size()) - 1 : keptCurrent);
-        MainWindow *w = newWindow(paths);
+        MainWindow *w = newWindow({path});
         w->restoreState(m);
     }
     if (m_windows.isEmpty())

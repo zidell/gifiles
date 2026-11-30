@@ -21,7 +21,7 @@ class FileProxy;
 class ItemDelegate;
 class PreviewWidget;
 
-// One tab: a folder shown as list, gallery (icon grid with thumbnails) or columns,
+// One browser view: a folder shown as list, gallery (icon grid with thumbnails) or columns,
 // with its own back/forward history.
 class BrowserTab : public QWidget {
     Q_OBJECT
@@ -51,7 +51,7 @@ public:
     void selectPaths(const QStringList &paths, bool thenRename = false);
     void selectAll();
     void renameSelected();
-    void openSelection(bool inNewTab);
+    void openSelection(bool inNewWindow);
     bool hasSelectedFolder() const; // a folder (not a package) is among the selected items
     // Where a menu for the selection opens (below the current item), in global coordinates.
     QPoint selectionMenuPos() const;
@@ -65,8 +65,7 @@ public:
     QAbstractItemView *view() const;
     void focusView(bool selectFirstIfEmpty = false);
 
-    // The tab's own terminal tabs: MainWindow's panel shows the current tab's stack (one TerminalWidget
-    // per terminal tab) and unfolds it as this tab last had it. They go wherever the tab goes.
+    // The terminal panel's shell tabs (one TerminalWidget per terminal tab).
     QStackedWidget *terminals() const { return m_terminals; }
     void setTerminals(QStackedWidget *stack) { m_terminals = stack; }
     bool terminalOpen() const { return m_terminalOpen; }
@@ -78,7 +77,7 @@ signals:
     void selectionChanged();
     void currentItemChanged(const QString &path);
     void quickLookRequested();
-    void openInNewTabRequested(const QString &path);
+    void openInNewWindowRequested(const QString &path);
     void extractRequested(const QStringList &archives);
     // mods: the keys held at the drop (it is handled later, when they may be up already).
     void dropRequested(const QList<QUrl> &urls, const QString &targetDir, Qt::DropAction action, Qt::KeyboardModifiers mods);
@@ -100,7 +99,7 @@ private:
     void relistIfStale(); // the open folder changed but the model didn't follow: make it list and watch again
     void syncColumns();
     void trySelectPending();
-    void openIndex(const QModelIndex &idx, bool inNewTab);
+    void openIndex(const QModelIndex &idx, bool inNewWindow);
     void attachView(QAbstractItemView *v);
     QAbstractItemView *columnFor(const QModelIndex &parent) const;
     void selectIndexes(const QModelIndexList &idxs);

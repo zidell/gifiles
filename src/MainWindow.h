@@ -35,22 +35,12 @@ public:
     explicit MainWindow(const QStringList &tabPaths, QWidget *parent = nullptr);
 
     BrowserTab *tab() const;
-    BrowserTab *addTab(const QString &path, bool activate = true, bool atEnd = false); // else after the current tab
     QVariantMap saveState() const;
     void restoreState(const QVariantMap &state);
     // A "선택한 항목들로…" command: asks for {prompt} if it has one, then runs it in the terminal.
     // Runs a "선택한 항목들로…" command (config.toml [selection_menu]) on these items: asks for
     // {prompt} first if it has one; in the terminal, or quietly when its terminal = false.
     void runSelectionCommand(const QVariantMap &command, const QStringList &paths);
-
-    // Tabs between windows (Finder, Chrome): a tab dragged off the tab bar becomes a window of its own; dropped on
-    // another window's tab area (toolbar + tab bar) it joins that window. A window dragged by its toolbar onto
-    // another window's tab area joins it with all its tabs. The tab keeps its history, selection and view.
-    void moveTabTo(int index, MainWindow *target); // after the target's current tab; the last tab closes this window
-    MainWindow *detachTab(int index, const QPoint &globalPos); // into a new window under that point
-    void mergeAllWindows(); // 윈도우 → 모든 윈도우 합치기
-    QRect tabDropZone() const; // global
-    MainWindow *tabDropTarget(const QPoint &globalPos) const; // another window whose tab area has the point
 
 protected:
     void closeEvent(QCloseEvent *e) override;
@@ -75,19 +65,11 @@ private:
     QAction *act(const QString &text, std::function<void()> fn);
 
     void connectTab(BrowserTab *t);
-    BrowserTab *takeTab(int index);
-    void adoptTab(BrowserTab *t);
-    bool tabBarEvent(QEvent *ev);
-    void finishTabDrag(const QPoint &globalPos);
-    void setDropHighlight(MainWindow *target); // outlines the tab area a drop would go to (nullptr: none)
-    void watchWindowMove(); // while the system moves this window: a drop on another window's tab area merges
     void onTabChanged();
     void forgetPlaybackOutside(const QString &folder);
     void updateNav();
     void updateStatus();
-    void updateTabTitle(BrowserTab *t);
     void updateUndoActions();
-    void closeTab(int index, bool confirmed = false); // a program running in its terminals asks first
     void go(const QString &path);
     void setMode(BrowserTab::Mode m);
     void focusSidebar();
@@ -118,8 +100,7 @@ private:
     bool openExternalTerminal(const QString &command = {});
     void setTerminalExpanded(bool expanded);
     QString debugState() const; // one line for the debug log: folder, view, selection, focus
-    // Terminal tabs (Chrome-like, in the panel's bar) belong to a browser tab (BrowserTab::terminals());
-    // the panel shows the current browser tab's. term() is its current one, or none yet.
+    // Terminal tabs (Chrome-like, in the panel's bar). term() is the current one, or none yet.
     TerminalWidget *term() const;
     QWidget *terminalPage() const;
     QWidget *terminalTabPage(int index) const;
@@ -128,11 +109,11 @@ private:
     TerminalWidget *addTerminal(BrowserTab *owner, const QString &cwd, bool runStartup = true);
     void connectTerminal(BrowserTab *owner, TerminalWidget *t);
     void closeTerminal(BrowserTab *owner, TerminalWidget *t);
-    void showTerminalsOf(BrowserTab *t); // the panel's stack, bar and fold state become this tab's
+    void showTerminalsOf(BrowserTab *t); // the panel's stack, bar and fold state follow the browser
     void updateTerminalTab(TerminalWidget *t);
     bool terminalHasFocus() const;
-    // A browser tab moved: its current terminal cd's along when idle; when a program is running in
-    // it, a new terminal tab of that browser tab opens at the folder instead.
+    // When the browser folder moves, its current terminal follows while idle; if a program is
+    // running, a new terminal tab opens at the folder instead.
     void terminalFollow(BrowserTab *owner, const QString &path);
     // AI button: asks for a one-line request and runs the configured CLI (claude -p, codex exec)
     // in the terminal panel with the request and the selected items' paths.
@@ -167,10 +148,10 @@ private:
     QList<QMenu *> m_menus;
     QSplitter *m_vsplit = nullptr;       // file views above, terminal below
     QWidget *m_termPanel = nullptr;
-    QStackedWidget *m_termStacks = nullptr; // each browser tab's terminals() stack; the current tab's is shown
+    QStackedWidget *m_termStacks = nullptr; // contains the browser's terminal stack and task pages
     QTabBar *m_termTabs = nullptr;
-    QList<QWidget *> m_tasks;        // tasks of this window, available across its browser tabs
-    bool m_taskPanelOpened = false;        // the task opened a folded panel without changing the browser tab's preference
+    QList<QWidget *> m_tasks;
+    bool m_taskPanelOpened = false; // the task opened a folded panel without changing the browser preference
     QLabel *m_termTitle = nullptr; // "터미널" until the first shell starts
     QWidget *m_termHeader = nullptr;
     QToolButton *m_termToggle = nullptr;
@@ -179,7 +160,7 @@ private:
     QToolButton *m_termAdd = nullptr; // "+": hidden while the terminal is folded
     QToolButton *m_updateButton = nullptr; // shown once a new version is downloaded and ready
     int m_termHeight = 0; // last unfolded height of the terminal panel
-    bool m_termOpen = false; // the panel as shown; each browser tab remembers its own (terminalOpen())
+    bool m_termOpen = false;
     void setTerminalHeight(int h);
     static constexpr int kTermHeaderHeight = 28;
     QAction *m_terminalAct = nullptr;
@@ -194,7 +175,6 @@ private:
     QSlider *m_iconSlider;
     QuickLookWindow *m_quickLook = nullptr;
     QPointer<QWidget> m_quickLookTarget;
-    QPointer<BrowserTab> m_connectedTab;
     int m_runningJobs = 0;
     // ⌘Z / ⇧⌘Z pressed while a job runs (true = undo): they wait for its undo record, or they
     // would undo the operation before it.
@@ -205,10 +185,10 @@ private:
     QActionGroup *m_modeGroup;
     QAction *m_undo, *m_redo;
     QAction *m_showHidden, *m_showSidebar, *m_showPreview;
-    QAction *m_quickLookAct, *m_revealAct, *m_openAct, *m_openTabAct, *m_renameAct, *m_duplicateAct, *m_trashAct, *m_infoAct;
+    QAction *m_quickLookAct, *m_revealAct, *m_openAct, *m_openWindowAct, *m_renameAct, *m_duplicateAct, *m_trashAct, *m_infoAct;
     QAction *m_cutAct, *m_copyAct, *m_pasteAct, *m_moveHereAct, *m_copyPathAct, *m_selectAllAct;
     QAction *m_permissionsAct, *m_newFolderWithAct, *m_settingsAct, *m_openWithAct, *m_updateAct;
-    QAction *m_newWindowAct, *m_newTabAct, *m_newFolderAct, *m_closeTabAct, *m_closeWindowAct, *m_quitAct;
+    QAction *m_newWindowAct, *m_newFolderAct, *m_closeWindowAct, *m_quitAct;
     QAction *m_findAct, *m_gotoAct, *m_biggerAct, *m_smallerAct, *m_nextTabAct, *m_prevTabAct;
     QAction *m_fontBiggerAct, *m_fontSmallerAct, *m_fontResetAct;
     QAction *m_focusSidebarAct, *m_focusFilesAct, *m_focusTerminalAct;
@@ -216,13 +196,4 @@ private:
     QAction *m_folderTreeAct = nullptr;
     FolderTreePanel *m_folderTree = nullptr;
 
-    // Dragging a tab off the bar (tabBarEvent)
-    QPointer<BrowserTab> m_tabDragTab;
-    QPoint m_tabDragStart;
-    bool m_tabDragging = false, m_tabSyntheticRelease = false;
-    QLabel *m_tabDragGhost = nullptr;
-    QPointer<MainWindow> m_dropHighlightOn;
-    QWidget *m_dropOutline = nullptr; // shown on this window while a drop would land here
-    QTimer *m_moveWatch = nullptr;
-    QPoint m_moveStartPos;
 };

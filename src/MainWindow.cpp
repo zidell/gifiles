@@ -117,17 +117,6 @@ QString aiMissingToolRecovery()
 #endif
 }
 
-// Whether the left button is down now, also while the system moves a window (Qt gets no release then).
-bool leftButtonDown()
-{
-#if defined(Q_OS_MACOS)
-    return macLeftButtonDown();
-#elif defined(Q_OS_WIN)
-    return GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000;
-#else
-    return QGuiApplication::mouseButtons() & Qt::LeftButton;
-#endif
-}
 const QString kWinDropEffect = QStringLiteral("application/x-qt-windows-mime;value=\"Preferred DropEffect\"");
 
 class AiPromptPopup final : public QWidget {
@@ -376,13 +365,9 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
     m_sidebar = new Sidebar(this);
     m_sidebar->installEventFilter(this);
     m_tabs = new QTabWidget(this);
-    m_tabs->setDocumentMode(true);
-    m_tabs->setTabsClosable(true);
-    m_tabs->setMovable(true);
+    // QTabWidget remains only as the one-page container used by the terminal stack plumbing. Its
+    // bar is permanently hidden; file browsing itself has no tabs.
     m_tabs->setTabBarAutoHide(true);
-    m_tabs->tabBar()->setExpanding(true);
-    m_tabs->tabBar()->setDrawBase(false);
-    m_tabs->tabBar()->installEventFilter(this); // dragging a tab off the bar (tabBarEvent)
     m_previewPane = new PreviewWidget(PreviewWidget::Pane, this);
     m_previewPane->hide();
 
@@ -587,22 +572,19 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
     refreshIcons();
     connect(Theme::instance(), &Theme::changed, this, &MainWindow::refreshIcons);
 
-    connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::onTabChanged);
-    connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int i) { closeTab(i); });
     connect(m_sidebar, &Sidebar::rightPressed, this, [this] { tab()->focusView(); });
     connect(m_sidebar, &Sidebar::placeActivated, this, [this](const QString &p) {
         go(p);
         tab()->focusView();
     });
-    connect(m_sidebar, &Sidebar::openInNewTab, this, [this](const QString &p) { addTab(p); });
+    connect(m_sidebar, &Sidebar::openInNewWindow, this, [this](const QString &p) { App::instance()->newWindow({p}, this); });
     connect(m_sidebar, &Sidebar::ejectRequested, this, &MainWindow::eject);
     connect(m_sidebar, &Sidebar::dropRequested, this, &MainWindow::handleDrop);
     connect(m_pathBar, &PathBar::pathActivated, this, &MainWindow::go);
     connect(m_pathBar, &PathBar::editingFinished, this, [this] { tab()->focusView(); });
     connect(App::instance(), &App::showHiddenChanged, this, [this](bool show) {
         m_showHidden->setChecked(show);
-        for (int i = 0; i < m_tabs->count(); ++i)
-            static_cast<BrowserTab *>(m_tabs->widget(i))->setShowHidden(show);
+        tab()->setShowHidden(show);
     });
     connect(App::instance(), &App::undoChanged, this, &MainWindow::updateUndoActions);
     connect(App::instance(), &App::cutChanged, this, [this] {
@@ -611,9 +593,10 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
     });
     updateUndoActions();
 
-    for (const QString &p : tabPaths) // in their order (a restored session, several folders)
-        addTab(p, false, true);
-    m_tabs->setCurrentIndex(0);
+    const QString path = tabPaths.isEmpty() ? QDir::homePath() : tabPaths.constFirst();
+    auto *browser = new BrowserTab(path, defaultMode(), App::instance()->showHidden(), m_tabs);
+    m_tabs->addTab(browser, QString());
+    connectTab(browser);
     onTabChanged();
 }
 
@@ -657,13 +640,6 @@ void MainWindow::createActions()
     m_newWindowAct = act(QStringLiteral("새로운 윈도우"), [this] {
         App::instance()->newWindow({tab()->path()}, this);
     });
-    // ⌘T / ⌘W / tab switching act on the terminal's tabs while it has the keyboard.
-    m_newTabAct = act(QStringLiteral("새로운 탭"), [this] {
-        if (terminalHasFocus())
-            addTerminal(tab(), tab()->path())->setFocus();
-        else
-            addTab(tab()->path());
-    });
     m_newFolderAct = act(QStringLiteral("새로운 폴더"), &MainWindow::newFolder);
     m_newFolderWithAct = act(QStringLiteral("선택 항목으로 새로운 폴더"), &MainWindow::newFolderWithSelection);
 
@@ -678,15 +654,7 @@ void MainWindow::createActions()
                 files << p;
         OpenWith::showDialog(this, files);
     });
-    m_openTabAct = act(QStringLiteral("새로운 탭에서 열기"), [this] { tab()->openSelection(true); });
-    m_closeTabAct = act(QStringLiteral("탭 닫기"), [this] {
-                            if (closeFrontWindow())
-                                return;
-                            if (terminalHasFocus())
-                                emit m_termTabs->tabCloseRequested(m_termTabs->currentIndex());
-                            else
-                                closeTab(m_tabs->currentIndex());
-                        });
+    m_openWindowAct = act(QStringLiteral("새로운 윈도우에서 열기"), [this] { tab()->openSelection(true); });
     m_closeWindowAct = act(QStringLiteral("윈도우 닫기"), [this] {
         if (!closeFrontWindow())
             close();
@@ -814,37 +782,24 @@ void MainWindow::createActions()
     m_goPlaces << act(QStringLiteral("응용 프로그램"), [this] { go(QStringLiteral("/Applications")); });
 #endif
 
-    m_nextTabAct = act(QStringLiteral("다음 탭 보기"), [this] {
-                           if (terminalHasFocus())
+    m_nextTabAct = act(QStringLiteral("다음 터미널 탭"), [this] {
+                           if (terminalHasFocus() && m_termTabs->count() > 0)
                                m_termTabs->setCurrentIndex((m_termTabs->currentIndex() + 1) % m_termTabs->count());
-                           else
-                               m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % m_tabs->count());
                        });
-    m_prevTabAct = act(QStringLiteral("이전 탭 보기"), [this] {
-                           if (terminalHasFocus())
+    m_prevTabAct = act(QStringLiteral("이전 터미널 탭"), [this] {
+                           if (terminalHasFocus() && m_termTabs->count() > 0)
                                m_termTabs->setCurrentIndex((m_termTabs->currentIndex() + m_termTabs->count() - 1) % m_termTabs->count());
-                           else
-                               m_tabs->setCurrentIndex((m_tabs->currentIndex() + m_tabs->count() - 1) % m_tabs->count());
                        });
-    for (int i = 0; i < 9; ++i) {
-        QAction *action = act(QStringLiteral("파일 탭 %1").arg(i + 1), [this, i] {
-            if (i < m_tabs->count())
-                m_tabs->setCurrentIndex(i);
-        });
-        m_tabs->addAction(action);
-    }
 }
 
 void MainWindow::createMenus()
 {
     QMenu *file = menuBar()->addMenu(Gifiles::tr("파일"));
-    file->addActions({m_newWindowAct, m_newTabAct, m_newFolderAct, m_newFolderWithAct, m_openAct, m_openTabAct});
-    // Only folders open in a tab: greyed out while the menu shows files alone (its key still works,
-    // it just skips files).
-    connect(file, &QMenu::aboutToShow, this, [this] { m_openTabAct->setEnabled(tab() && tab()->hasSelectedFolder()); });
-    connect(file, &QMenu::aboutToHide, this, [this] { m_openTabAct->setEnabled(true); });
+    file->addActions({m_newWindowAct, m_newFolderAct, m_newFolderWithAct, m_openAct, m_openWindowAct});
+    connect(file, &QMenu::aboutToShow, this, [this] { m_openWindowAct->setEnabled(tab() && tab()->hasSelectedFolder()); });
+    connect(file, &QMenu::aboutToHide, this, [this] { m_openWindowAct->setEnabled(true); });
     file->addSeparator();
-    file->addActions({m_closeTabAct, m_closeWindowAct});
+    file->addAction(m_closeWindowAct);
     file->addSeparator();
     file->addActions({m_infoAct, m_revealAct, m_renameAct, m_duplicateAct, m_quickLookAct});
     file->addSeparator();
@@ -880,8 +835,6 @@ void MainWindow::createMenus()
 
     QMenu *win = menuBar()->addMenu(Gifiles::tr("윈도우"));
     win->addAction(act(QStringLiteral("최소화"), [this] { showMinimized(); }));
-    win->addAction(act(QStringLiteral("모든 윈도우 합치기"), &MainWindow::mergeAllWindows));
-    win->addSeparator();
     win->addActions({m_nextTabAct, m_prevTabAct});
     win->addSeparator();
     win->addAction(m_permissionsAct);
@@ -1005,8 +958,6 @@ void MainWindow::createToolbar()
     connect(down, &QAction::triggered, this, [this] { tab()->focusView(true); });
     m_search->addAction(down);
 
-    QToolButton *plus = flatButton(m_newTabAct, QStringLiteral("plus"), m_tabs);
-    m_tabs->setCornerWidget(plus, Qt::TopRightCorner);
 }
 
 void MainWindow::refreshIcons()
@@ -1023,10 +974,10 @@ void MainWindow::refreshIcons()
     m_searchIcon->setIcon(Theme::icon(QStringLiteral("search"), Theme::colors().secondary, 16));
     // Menu icons (context menu and menu bar).
     const QList<QPair<QAction *, const char *>> menuIcons = {
-        {m_openAct, "open"}, {m_openWithAct, "window"}, {m_openTabAct, "tab"}, {m_quickLookAct, "eye"},
+        {m_openAct, "open"}, {m_openWithAct, "window"}, {m_openWindowAct, "window"}, {m_quickLookAct, "eye"},
         {m_infoAct, "info"}, {m_revealAct, "folder"}, {m_renameAct, "pencil"}, {m_duplicateAct, "copy"}, {m_newFolderWithAct, "folder-plus"},
         {m_newFolderAct, "folder-plus"}, {m_copyPathAct, "link"}, {m_cutAct, "scissors"}, {m_copyAct, "copy"},
-        {m_pasteAct, "clipboard"}, {m_moveHereAct, "move"}, {m_trashAct, "trash"}, {m_newTabAct, "tab"},
+        {m_pasteAct, "clipboard"}, {m_moveHereAct, "move"}, {m_trashAct, "trash"},
         {m_newWindowAct, "window"}, {m_findAct, "search"}, {m_terminalAct, "terminal"}, {m_showHidden, "eye"},
         {m_modeList, "list"}, {m_modeGallery, "grid"}, {m_modeColumns, "columns"}, {m_gotoAct, "move"},
     };
@@ -1088,8 +1039,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *ev)
             return true;
         }
     }
-    if (obj == m_tabs->tabBar() && tabBarEvent(ev))
-        return true;
     if (obj == this && m_folderTree && m_folderTree->isVisible() && ev->type() == QEvent::Resize)
         placeFolderTree();
     if (obj == m_sidebar && ev->type() == QEvent::ShortcutOverride) {
@@ -1114,7 +1063,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *ev)
     }
     if (obj == m_toolbar || obj == m_sidebarTop) {
         if (ev->type() == QEvent::MouseButtonPress && static_cast<QMouseEvent *>(ev)->button() == Qt::LeftButton) {
-            watchWindowMove();
             windowHandle()->startSystemMove();
             return true;
         }
@@ -1236,7 +1184,7 @@ void MainWindow::createStatusBar()
     m_iconSlider->setToolTip(Gifiles::tr("아이콘 크기"));
     connect(m_iconSlider, &QSlider::valueChanged, this, [this](int v) {
         tab()->setIconSize(v, true); // remembered for this folder
-        Settings::instance()->setValue(Settings::IconSize, v); // default for new tabs
+        Settings::instance()->setValue(Settings::IconSize, v); // default for new windows
     });
     l->addWidget(m_iconSlider);
     m_messageTimer = new QTimer(this);
@@ -1252,22 +1200,6 @@ BrowserTab *MainWindow::tab() const
     return static_cast<BrowserTab *>(m_tabs->currentWidget());
 }
 
-BrowserTab *MainWindow::addTab(const QString &path, bool activate, bool atEnd)
-{
-    BrowserTab::Mode mode = tab() ? tab()->mode() : defaultMode();
-    auto *t = new BrowserTab(path, mode, App::instance()->showHidden(), m_tabs);
-    t->setIconSize(m_iconSlider->value());
-    const int at = atEnd ? -1 : m_tabs->currentIndex() + 1;
-    const int i = m_tabs->insertTab(at < 1 ? m_tabs->count() : at, t, QString());
-    connectTab(t);
-    updateTabTitle(t);
-    if (activate) {
-        m_tabs->setCurrentIndex(i);
-        t->focusView();
-    }
-    return t;
-}
-
 void MainWindow::connectTab(BrowserTab *t)
 {
     for (QAction *a : {m_renameAct, m_quickLookAct, m_openAct, m_folderTreeAct})
@@ -1276,42 +1208,29 @@ void MainWindow::connectTab(BrowserTab *t)
         auto *stack = new QStackedWidget(m_termStacks);
         stack->setObjectName(QStringLiteral("termStack"));
         t->setTerminals(stack);
-        connect(t, &QObject::destroyed, stack, &QObject::deleteLater); // its shells end with the tab
+        connect(t, &QObject::destroyed, stack, &QObject::deleteLater);
     }
-    m_termStacks->addWidget(t->terminals()); // a tab from another window brings its shells along
+    m_termStacks->addWidget(t->terminals());
     for (TerminalWidget *term : t->terminals()->findChildren<TerminalWidget *>())
         connectTerminal(t, term);
-    auto current = [this, t] { return t == tab(); };
-    connect(t, &BrowserTab::pathChanged, this, [this, t, current] {
-        Log::write("navigate", QStringLiteral("%1 (%2)").arg(t->path(), current() ? QStringLiteral("current tab") : QStringLiteral("other tab")));
+    connect(t, &BrowserTab::pathChanged, this, [this, t] {
+        Log::write("navigate", t->path());
         FolderTree::instance()->noteVisit(t->path());
-        updateTabTitle(t);
         terminalFollow(t, t->path());
-        if (current()) {
-            updateNav();
-            updateStatus();
-            forgetPlaybackOutside(t->path());
-        }
-    });
-    connect(t, &BrowserTab::selectionChanged, this, [this, t, current] {
-        if (!current())
-            return;
+        updateNav();
         updateStatus();
+        forgetPlaybackOutside(t->path());
     });
-    connect(t, &BrowserTab::currentItemChanged, this, [this, t, current](const QString &p) {
-        if (!current())
-            return;
+    connect(t, &BrowserTab::selectionChanged, this, &MainWindow::updateStatus);
+    connect(t, &BrowserTab::currentItemChanged, this, [this, t](const QString &p) {
         if (m_previewPane->isVisible())
             m_previewPane->setPath(p.isEmpty() ? t->path() : p);
         if (m_quickLook && m_quickLook->isVisible() && !p.isEmpty())
             m_quickLook->showPath(p);
     });
     connect(t, &BrowserTab::quickLookRequested, this, &MainWindow::toggleQuickLook);
-    connect(t, &BrowserTab::modeChanged, this, [this, current] {
-        if (current())
-            updateNav();
-    });
-    connect(t, &BrowserTab::openInNewTabRequested, this, [this](const QString &p) { addTab(p, false); });
+    connect(t, &BrowserTab::modeChanged, this, &MainWindow::updateNav);
+    connect(t, &BrowserTab::openInNewWindowRequested, this, [this](const QString &p) { App::instance()->newWindow({p}, this); });
     connect(t, &BrowserTab::extractRequested, this, [this](const QStringList &archives) {
         Job j;
         j.type = Job::Extract;
@@ -1349,7 +1268,7 @@ void MainWindow::onTabChanged()
         return;
     {
         QSignalBlocker block(m_search);
-        m_search->setText(QString()); // search is per tab; keep the field in sync
+        m_search->setText(QString());
         t->setSearch(QString());
     }
     updateNav();
@@ -1535,7 +1454,7 @@ void MainWindow::selectCommandOutput(const QString &dir, const QStringList &befo
             return;
         const bool inOutputFolder = QDir(current->path()) == QDir(dir);
         if (target.renameFolder) {
-            // In columns, selecting a folder makes it the tab's path while its siblings stay visible.
+            // In columns, selecting a folder makes it the browser path while its siblings stay visible.
             const bool inSourceColumn = current->mode() == BrowserTab::Columns
                 && QDir(QFileInfo(target.path).absolutePath()) == QDir(dir)
                 && (inOutputFolder || QDir(QFileInfo(current->path()).absolutePath()) == QDir(dir));
@@ -1576,7 +1495,7 @@ void MainWindow::selectCommandOutput(const QString &dir, const QStringList &befo
     }));
 }
 
-// Finder's 추출: whatever of Gifiles is on the drive leaves it first (browser tabs of every window go
+// Finder's 추출: whatever of Gifiles is on the drive leaves it first (browsers in every window go
 // home, idle shells cd there — an open folder or a shell's cwd keeps the drive busy), then the
 // system ejects it in the background. Only a failure is reported.
 void MainWindow::eject(const QString &root)
@@ -1590,9 +1509,8 @@ void MainWindow::eject(const QString &root)
     QList<TerminalWidget *> leaving;
     for (QWidget *w : QApplication::topLevelWidgets())
         if (auto *mw = qobject_cast<MainWindow *>(w)) {
-            for (int i = 0; i < mw->m_tabs->count(); ++i)
-                if (auto *t = qobject_cast<BrowserTab *>(mw->m_tabs->widget(i)); t && util::isInside(t->path(), root))
-                    t->navigate(home);
+            if (util::isInside(mw->tab()->path(), root))
+                mw->tab()->navigate(home);
             for (TerminalWidget *t : mw->m_termStacks->findChildren<TerminalWidget *>())
                 if (!mw->m_tasks.contains(t) && util::isInside(t->shellCwd(), root) && !t->isBusy()) {
                     t->followFolder(home);
@@ -1853,7 +1771,7 @@ void MainWindow::rebuildTerminalTabs()
     m_termTitle->setVisible(m_termTabs->count() == 0);
 }
 
-// Browser tabs retain their shell stack. Task terminals remain accessible throughout the window.
+// The browser owns its shell stack. Task terminals remain accessible throughout the window.
 void MainWindow::showTerminalsOf(BrowserTab *t)
 {
     auto *stack = t->terminals();
@@ -1891,7 +1809,7 @@ void MainWindow::connectTerminal(BrowserTab *owner, TerminalWidget *t)
     t->installEventFilter(this);
     connect(t, &TerminalWidget::titleChanged, this, [this, t] { updateTerminalTab(t); });
     connect(t, &TerminalWidget::commandEntered, this, [t](const QString &line) { RecentFolders::instance()->noteCommand(t->shellCwd(), line); });
-    // The shell's own cd's move its browser tab too (the "terminal ↔ files" link); only that tab's shown terminal's.
+    // The shell's own cd moves the browser too (the "terminal ↔ files" link); only the shown terminal's.
     connect(t, &TerminalWidget::cwdChanged, this, [this, t, tabOf](const QString &dir) {
         updateTerminalTab(t);
         if (!tabOf || tabOf->terminals()->currentWidget() != t || (tabOf == tab() && terminalPage() != t)
@@ -1978,258 +1896,6 @@ void MainWindow::terminalFollow(BrowserTab *owner, const QString &path)
     if (!t->isAt(path))
         Log::write("terminal", QStringLiteral("follow folder (cd now or when the line is empty): %1").arg(path));
     t->followFolder(path); // now, or once the half-typed line is run or cleared
-}
-
-void MainWindow::closeTab(int index, bool confirmed)
-{
-    auto *t = qobject_cast<BrowserTab *>(m_tabs->widget(index));
-    if (!t)
-        return;
-    bool busy = false;
-    for (TerminalWidget *term : t->terminals()->findChildren<TerminalWidget *>())
-        busy = busy || term->isBusy();
-    if (busy && !confirmed) {
-        // A program running in the tab's terminal (an AI session, a server) ends with it: ask first.
-        auto *box = new QMessageBox(QMessageBox::Question, Gifiles::tr("탭 닫기"),
-                                    Gifiles::tr("이 탭의 터미널에서 프로그램이 실행 중입니다. 탭을 닫으면 함께 종료됩니다."),
-                                    QMessageBox::Cancel, this);
-        box->setObjectName(QStringLiteral("closeBusyTab"));
-        QPushButton *closeButton = box->addButton(Gifiles::tr("닫기"), QMessageBox::DestructiveRole);
-        box->setDefaultButton(closeButton);
-        box->setAttribute(Qt::WA_DeleteOnClose);
-        QPointer<BrowserTab> which(t);
-        connect(box, &QMessageBox::buttonClicked, this, [this, which, closeButton](QAbstractButton *b) {
-            if (b == closeButton && which)
-                closeTab(m_tabs->indexOf(which), true);
-        });
-        box->open();
-        return;
-    }
-    Log::write("tabs", QStringLiteral("close tab %1%2").arg(t->path(), busy ? QStringLiteral(" (program in its terminal ended)") : QString()));
-    if (m_tabs->count() <= 1) {
-        close();
-        return;
-    }
-    m_tabs->removeTab(index);
-    t->deleteLater();
-}
-
-// ---------------------------------------------------------------------------
-// Tabs between windows
-
-BrowserTab *MainWindow::takeTab(int index)
-{
-    auto *t = static_cast<BrowserTab *>(m_tabs->widget(index));
-    disconnect(t, nullptr, this, nullptr); // connectTab's connections; the new window makes its own
-    for (TerminalWidget *term : t->terminals()->findChildren<TerminalWidget *>())
-        disconnect(term, nullptr, this, nullptr); // so are connectTerminal's
-    for (QAction *a : {m_renameAct, m_quickLookAct, m_openAct, m_folderTreeAct})
-        t->removeAction(a);
-    m_termStacks->removeWidget(t->terminals()); // adoptTab puts it in the other window's panel
-    m_tabs->removeTab(index);
-    return t;
-}
-
-void MainWindow::adoptTab(BrowserTab *t)
-{
-    const int i = m_tabs->insertTab(m_tabs->currentIndex() + 1, t, QString());
-    connectTab(t);
-    updateTabTitle(t);
-    m_tabs->setCurrentIndex(i);
-    t->focusView();
-}
-
-void MainWindow::moveTabTo(int index, MainWindow *target)
-{
-    if (!target || target == this || index < 0 || index >= m_tabs->count())
-        return;
-    Log::write("tabs", QStringLiteral("move tab %1 to another window").arg(static_cast<BrowserTab *>(m_tabs->widget(index))->path()));
-    const bool last = m_tabs->count() == 1 && m_tasks.isEmpty();
-    if (m_tabs->count() == 1 && !m_tasks.isEmpty())
-        addTab(static_cast<BrowserTab *>(m_tabs->widget(index))->path(), false);
-    target->adoptTab(takeTab(index));
-    target->raise();
-    target->activateWindow();
-    if (last)
-        close();
-}
-
-MainWindow *MainWindow::detachTab(int index, const QPoint &globalPos)
-{
-    if (m_tabs->count() < 2 || index < 0 || index >= m_tabs->count())
-        return nullptr;
-    BrowserTab *t = takeTab(index);
-    Log::write("tabs", QStringLiteral("tab to a new window: %1").arg(t->path()));
-    MainWindow *w = App::instance()->newWindow({t->path()}, this);
-    QWidget *fresh = w->m_tabs->widget(0); // newWindow's own tab for the folder; ours replaces it
-    w->adoptTab(t);
-    w->m_tabs->removeTab(w->m_tabs->indexOf(fresh));
-    fresh->deleteLater();
-    // The window comes up with its tab bar under the pointer, as if the tab had been pulled out of it.
-    const QRect zone = w->tabDropZone();
-    w->move(w->pos() + globalPos - QPoint(zone.left() + zone.width() / 2, zone.bottom() - 10));
-    return w;
-}
-
-void MainWindow::mergeAllWindows()
-{
-    for (MainWindow *w : App::instance()->windows()) {
-        if (w == this)
-            continue;
-        for (int remaining = w->m_tabs->count(); remaining > 0; --remaining)
-            w->moveTabTo(0, this);
-    }
-}
-
-QRect MainWindow::tabDropZone() const
-{
-    // From the top of the window (toolbar) down to the tab bar's bottom (the toolbar alone while it's hidden).
-    const QPoint tl = m_tabs->mapToGlobal(QPoint(0, 0));
-    const int top = mapToGlobal(QPoint(0, 0)).y();
-    const int bottom = tl.y() + (m_tabs->tabBar()->isVisible() ? m_tabs->tabBar()->height() : 0);
-    return QRect(QPoint(tl.x(), top), QPoint(tl.x() + m_tabs->width() - 1, bottom));
-}
-
-MainWindow *MainWindow::tabDropTarget(const QPoint &globalPos) const
-{
-    MainWindow *found = nullptr;
-    for (MainWindow *w : App::instance()->windows()) {
-        if (w == this || !w->isVisible() || w->isMinimized() || !w->tabDropZone().contains(globalPos))
-            continue;
-        if (QApplication::topLevelAt(globalPos) == w)
-            return w; // the one in front there
-        if (!found)
-            found = w;
-    }
-    return found;
-}
-
-void MainWindow::setDropHighlight(MainWindow *target)
-{
-    if (m_dropHighlightOn == target)
-        return;
-    if (m_dropHighlightOn && m_dropHighlightOn->m_dropOutline)
-        m_dropHighlightOn->m_dropOutline->hide();
-    m_dropHighlightOn = target;
-    if (!target)
-        return;
-    if (!target->m_dropOutline) {
-        target->m_dropOutline = new QWidget(target);
-        target->m_dropOutline->setAttribute(Qt::WA_TransparentForMouseEvents);
-        target->m_dropOutline->setAttribute(Qt::WA_StyledBackground);
-    }
-    QWidget *o = target->m_dropOutline;
-    o->setStyleSheet(QStringLiteral("border: 2px solid %1; border-radius: 6px; background: transparent;").arg(Theme::colors().accent.name()));
-    const QRect zone = target->tabDropZone();
-    o->setGeometry(QRect(target->mapFromGlobal(zone.topLeft()), zone.size()));
-    o->raise();
-    o->show();
-}
-
-// The tab bar's own drag only reorders; once the pointer leaves the bar by more than its height the tab is
-// pulled out instead: a small picture of it follows the pointer, and the release decides (finishTabDrag).
-bool MainWindow::tabBarEvent(QEvent *ev)
-{
-    QTabBar *bar = m_tabs->tabBar();
-    switch (ev->type()) {
-    case QEvent::MouseButtonPress: {
-        auto *me = static_cast<QMouseEvent *>(ev);
-        const int i = me->button() == Qt::LeftButton ? bar->tabAt(me->position().toPoint()) : -1;
-        m_tabDragTab = i >= 0 ? static_cast<BrowserTab *>(m_tabs->widget(i)) : nullptr;
-        m_tabDragStart = me->globalPosition().toPoint();
-        m_tabDragging = false;
-        return false;
-    }
-    case QEvent::MouseMove: {
-        auto *me = static_cast<QMouseEvent *>(ev);
-        if (!m_tabDragTab || !(me->buttons() & Qt::LeftButton))
-            return false;
-        const QPoint g = me->globalPosition().toPoint();
-        if (!m_tabDragging) {
-            if (bar->rect().adjusted(0, -bar->height(), 0, bar->height()).contains(bar->mapFromGlobal(g)) || m_tabs->count() < 2)
-                return false;
-            m_tabDragging = true;
-            // End the bar's own reordering drag (it puts the tab down where it is).
-            m_tabSyntheticRelease = true;
-            QMouseEvent release(QEvent::MouseButtonRelease, bar->mapFromGlobal(g), g, Qt::LeftButton, Qt::NoButton, me->modifiers());
-            QApplication::sendEvent(bar, &release);
-            m_tabSyntheticRelease = false;
-            m_tabDragGhost = new QLabel(nullptr, Qt::ToolTip | Qt::FramelessWindowHint);
-            m_tabDragGhost->setAttribute(Qt::WA_TransparentForMouseEvents);
-            m_tabDragGhost->setAttribute(Qt::WA_ShowWithoutActivating);
-            m_tabDragGhost->setPixmap(bar->grab(bar->tabRect(m_tabs->indexOf(m_tabDragTab))));
-        }
-        m_tabDragGhost->move(g + QPoint(12, 12)); // off the pointer, so the window under it is what counts
-        m_tabDragGhost->show();
-        setDropHighlight(tabDropTarget(g));
-        return true;
-    }
-    case QEvent::MouseButtonRelease:
-        if (m_tabSyntheticRelease || !m_tabDragging) {
-            if (!m_tabSyntheticRelease)
-                m_tabDragTab = nullptr;
-            return false;
-        }
-        finishTabDrag(static_cast<QMouseEvent *>(ev)->globalPosition().toPoint());
-        return true;
-    default:
-        return false;
-    }
-}
-
-void MainWindow::finishTabDrag(const QPoint &globalPos)
-{
-    delete m_tabDragGhost;
-    m_tabDragGhost = nullptr;
-    setDropHighlight(nullptr);
-    m_tabDragging = false;
-    const int index = m_tabDragTab ? m_tabs->indexOf(m_tabDragTab) : -1;
-    m_tabDragTab = nullptr;
-    if (index < 0)
-        return;
-    if (MainWindow *target = tabDropTarget(globalPos))
-        moveTabTo(index, target);
-    else if (!frameGeometry().contains(globalPos)) // dropped in this window: stays
-        detachTab(index, globalPos);
-}
-
-// A window moved by its toolbar (startSystemMove) and let go with the pointer over another window's tab area
-// joins it. Qt gets no mouse events while the system moves the window, so this polls the button.
-void MainWindow::watchWindowMove()
-{
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    if (!m_moveWatch) {
-        m_moveWatch = new QTimer(this);
-        m_moveWatch->setInterval(40);
-        connect(m_moveWatch, &QTimer::timeout, this, [this] {
-            const bool moved = (pos() - m_moveStartPos).manhattanLength() > 8;
-            MainWindow *target = moved ? tabDropTarget(QCursor::pos()) : nullptr;
-            if (leftButtonDown()) {
-                setDropHighlight(target);
-                return;
-            }
-            m_moveWatch->stop();
-            setDropHighlight(nullptr);
-            if (target) {
-                Log::write("tabs", QStringLiteral("window dropped on another window's tabs: merge %1 tab(s)").arg(m_tabs->count()));
-                while (m_tabs->count() > 0)
-                    moveTabTo(0, target);
-            }
-        });
-    }
-    m_moveStartPos = pos();
-    m_moveWatch->start();
-#endif
-}
-
-void MainWindow::updateTabTitle(BrowserTab *t)
-{
-    const int i = m_tabs->indexOf(t);
-    if (i < 0)
-        return;
-    m_tabs->setTabText(i, util::displayName(t->path()));
-    m_tabs->setTabToolTip(i, QDir::toNativeSeparators(t->path()));
-    m_tabs->setTabIcon(i, util::folderIcon(t->path()));
 }
 
 void MainWindow::updateNav()
@@ -2859,7 +2525,7 @@ void MainWindow::showContextMenu(const QPoint &globalPos, bool onItem)
             renamed.append({a, a->text()});
         static const QHash<QString, QString> names = {
             {QStringLiteral("menuOpen"), QStringLiteral("열기")}, {QStringLiteral("다음으로 열기…"), QStringLiteral("다음으로 열기")},
-            {QStringLiteral("새로운 탭에서 열기"), QStringLiteral("새로운 탭에서 열기")}, {QStringLiteral("퀵 뷰어"), QStringLiteral("퀵 뷰어")},
+            {QStringLiteral("새로운 윈도우에서 열기"), QStringLiteral("새로운 윈도우에서 열기")}, {QStringLiteral("퀵 뷰어"), QStringLiteral("퀵 뷰어")},
             {util::revealActionId(), QStringLiteral("외부 파일관리자")}, {QStringLiteral("이름 변경"), QStringLiteral("이름 변경")},
             {QStringLiteral("복제"), QStringLiteral("복제")}, {QStringLiteral("선택한 항목들…"), QStringLiteral("선택 항목 명령")},
             {QStringLiteral("선택 명령 편집…"), QStringLiteral("명령 편집")}, {QStringLiteral("경로 복사"), QStringLiteral("경로 복사")},
@@ -2895,7 +2561,7 @@ void MainWindow::showContextMenu(const QPoint &globalPos, bool onItem)
         if (anyFile)
             add(m_openWithAct, 'H');
         if (tab()->hasSelectedFolder())
-            add(m_openTabAct, 'E');
+            add(m_openWindowAct, 'E');
         add(m_quickLookAct, 'Q');
         menu.addSeparator();
         add(m_revealAct, 'I');
@@ -2986,18 +2652,9 @@ void MainWindow::showContextMenu(const QPoint &globalPos, bool onItem)
 
 QVariantMap MainWindow::saveState() const
 {
-    QStringList paths;
-    QVariantList modes, terminals;
-    for (int i = 0; i < m_tabs->count(); ++i) {
-        auto *t = static_cast<BrowserTab *>(m_tabs->widget(i));
-        paths << t->path();
-        modes << int(t->mode());
-        terminals << t->terminalOpen();
-    }
-    return {{QStringLiteral("tabs"), paths},
-            {QStringLiteral("modes"), modes},
-            {QStringLiteral("terminals"), terminals}, // each tab's terminal unfolded or not
-            {QStringLiteral("current"), m_tabs->currentIndex()},
+    BrowserTab *t = tab();
+    return {{QStringLiteral("path"), t->path()},
+            {QStringLiteral("mode"), int(t->mode())},
             {QStringLiteral("geometry"), saveGeometry()},
             {QStringLiteral("splitter"), m_splitter->saveState()},
             {QStringLiteral("sidebar"), m_sidebarPanel->isVisible()},
@@ -3010,15 +2667,13 @@ QVariantMap MainWindow::saveState() const
 
 void MainWindow::restoreState(const QVariantMap &s)
 {
-    const QVariantList modes = s.value(QStringLiteral("modes")).toList();
-    for (int i = 0; i < m_tabs->count() && i < modes.size(); ++i)
-        static_cast<BrowserTab *>(m_tabs->widget(i))->setMode(BrowserTab::Mode(modes[i].toInt()));
-    m_tabs->setCurrentIndex(qBound(0, s.value(QStringLiteral("current")).toInt(), m_tabs->count() - 1));
-    // The other tabs' terminals unfold when the tab is shown (their shells start then); the current one's below.
-    const QVariantList terminals = s.value(QStringLiteral("terminals")).toList();
-    for (int i = 0; i < m_tabs->count() && i < terminals.size(); ++i)
-        if (i != m_tabs->currentIndex())
-            static_cast<BrowserTab *>(m_tabs->widget(i))->setTerminalOpen(terminals[i].toBool());
+    int mode = s.value(QStringLiteral("mode"), -1).toInt();
+    if (mode < 0) { // sessions written before file tabs were removed
+        const QVariantList modes = s.value(QStringLiteral("modes")).toList();
+        const int current = qBound(0, s.value(QStringLiteral("current")).toInt(), qMax(0, modes.size() - 1));
+        mode = modes.value(current, int(defaultMode())).toInt();
+    }
+    tab()->setMode(BrowserTab::Mode(qBound(0, mode, 2)));
     restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray());
     m_splitter->restoreState(s.value(QStringLiteral("splitter")).toByteArray());
     const bool sidebar = s.value(QStringLiteral("sidebar"), true).toBool();

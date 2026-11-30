@@ -77,7 +77,7 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
 ## Rules that are easy to break
 
 - **Tab accessibility:** `AccessibleTabs` installs a public Qt factory before MainWindow creates
-  its browser/terminal tab bars. Qt's built-in QTabBar provider exposes synthetic tabs and two
+  its terminal tab bar (the browser's internal one-page QTabWidget stays hidden). Qt's built-in QTabBar provider exposes synthetic tabs and two
   scroll buttons but omits real close buttons. Our shared provider keeps tab selection/press
   semantics and exposes real direct child widgets with their own geometry/actions and parent.
   Only synthetic tab IDs are owned/deleted by the provider; actual button interfaces remain
@@ -144,7 +144,7 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
 - **Front window and ⌘W:** on macOS the menu bar sends keys to the main window's actions while Settings,
   Get Info or Quick Look is in front; the close actions close that front window first (`closeFrontWindow`).
 - **New window:** ⌘N / Ctrl+N is application-wide, including while the embedded terminal has focus,
-  and opens at the current browser tab's folder. The removed `general.new_window_opens_home` setting
+  and opens at the current browser's folder. The removed `general.new_window_opens_home` setting
   is accepted silently for old config files but has no effect.
 - **i18n:** every user-facing string is `Gifiles::tr("한국어")` (context `Gifiles`, `Util.h`); never a
   bare `QStringLiteral` with Korean. Menu actions keep their Korean title as id (`act(id)`,
@@ -165,25 +165,21 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   quoted paths (selecting alone never touches the command line, and the drop is always a copy
   action so the list never moves the files); the shell's own cd moves the browser. Never send
   input that could clobber a half-typed command (`m_typed`, `Pty::isShellIdle`).
-- **Terminal tabs belong to a browser tab** (`BrowserTab::terminals()`, a stack of `TerminalWidget`s, and
-  `terminalOpen()`): the panel's `m_termStacks` shows the current browser tab's stack and `m_termTabs` mirrors
-  it (`showTerminalsOf`, rebuilt on every browser-tab switch with signals blocked). Switching browser tabs
-  never types a cd nor opens a terminal tab, and restores that tab's folded/unfolded state (the height is the
-  window's). One shared set of terminal tabs per window used to be cd'd on every browser-tab switch and, with
-  a program running, sprouted a new terminal tab each time. A tab moved between windows takes its stack along
-  (`takeTab` / `connectTab` → `connectTerminal`); closing a tab whose terminal is busy asks first (`closeTab`,
-  non-modal box `closeBusyTab`). The session saves each tab's `terminals` (open) flag.
-- **Terminal tabs:** the panel's bar holds Chrome-like tabs (`m_termTabs` + the browser tab's stack, same
-  order). A browser tab's folder changes go to its current terminal tab (`MainWindow::terminalFollow`): idle →
+- **No file-browser tabs:** every window owns one `BrowserTab`; its internal one-page `QTabWidget` is only a
+  layout container and its bar stays hidden. There is no create/close/number/drag/merge file-tab path. ⌘1–⌘3
+  (Ctrl elsewhere) select gallery/list/columns. Older multi-tab sessions restore only their current valid folder,
+  and command-line folders open as separate windows. ⌘W closes the window; terminal tabs keep their own ⌘W.
+- **Terminal tabs:** the panel's bar holds Chrome-like tabs (`m_termTabs` + the browser's stack, same
+  order). A browser folder change goes to its current terminal tab (`MainWindow::terminalFollow`): idle →
   cd; a program running in it (`TerminalWidget::isBusy`, after the shell's first prompt) → a new
   tab opens at the folder; only a half-typed line → wait (never a new tab: the drag-paths workflow
   types a command, then browses). Tabs opened for the browser never take the keyboard. Switching terminal
-  tabs moves the browser to that shell's folder; only the current tab's own cd moves the browser.
+  tabs moves the browser to that shell's folder; only the current terminal tab's own cd moves the browser.
   Qt reports Shift+Tab as Backtab; `Shortcuts::matches` normalizes it so forward and backward tab
   switching both reach the window action instead of being swallowed by the terminal.
   ⌘T/⌘W/⌃Tab act on terminal tabs while the terminal has focus (Ctrl+T/W inside the
   terminal on Windows/Linux, matching the Mac defaults; users can reassign them). ⌘1–⌘9 (Ctrl on Windows/Linux)
-  select a tab by number in the focused file or terminal pane. Option/Alt with the first three numbers changes
+  select a terminal tab by number while the terminal is focused. In the file view the first three numbers change
   the file view mode. `Pty` closes the master before
   waiting for the shell (waiting first hung on a shell with a running program).
 - **Terminal panel:** its header bar always stays at the bottom; folding hides the terminal and
@@ -204,15 +200,6 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   that removes itself before starting the shell; no AppleScript is used.
 - **Terminal text:** libvterm marks the right half of double-width characters with 0xFFFFFFFF —
   skip those cells; macOS file names are NFD, so compose cell text to NFC before drawing.
-- **Tabs between windows** (`MainWindow::tabBarEvent`, `moveTabTo`, `detachTab`, `mergeAllWindows`): the tab bar's
-  own drag only reorders; leaving the bar by more than its height pulls the tab out (no QDrag: on macOS a drop
-  outside any window would slide back, an animation). Let go over another window's tab area (`tabDropZone`:
-  toolbar down to the tab bar, so a window whose single tab hides the bar still takes drops) and the BrowserTab
-  itself moves there with its history and view (`takeTab` disconnects `connectTab`'s connections, `adoptTab`
-  makes the new window's); outside every window it becomes a new window. A window dragged by its toolbar
-  (`startSystemMove`, Qt gets no mouse events meanwhile) polls the button (`macLeftButtonDown`,
-  `GetAsyncKeyState`) and merges into the window whose tab area is under the pointer when let go; not on Linux
-  (no way to see the release there). A window left without tabs closes.
 - **Terminal mouse and IME** (same rules as tuidock's own terminal): over a program that takes the mouse, a left
   press is held until release — released in the same cell it goes as press + release with its modifiers, dragged
   to another cell it becomes a text selection (Shift no longer means "select": Shift-click reaches the program,
@@ -315,9 +302,10 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
 - **Per-folder view memory:** mode, sort, column sizes and icon size are saved per folder
   (`folders.ini`) only on real user changes; tests reset the scratch folder in `init()`.
 - **Gallery scrolling:** all file views use pixel scrolling so touchpad deltas stay one-for-one.
-  `setIconSize` gives the gallery scrollbar an explicit single step of one tile row divided by
-  `QApplication::wheelScrollLines()`: a discrete wheel notch moves about one row instead of Qt's
-  automatic one-tile step being multiplied into the usual three rows. Recompute it with icon size.
+  `setIconSize` gives the gallery scrollbar a text-line-sized single step (`fontMetrics().height() + 6`):
+  a discrete wheel notch moves the platform's configured number of list-like lines, not a whole tile row.
+  Recompute it when either icon size or file-view font changes. Gallery zoom is part of the folder preferences;
+  leaving and returning restores that folder's slider and icon size.
 - **macOS protected folders:** don't read inside Desktop/Documents/Downloads unless the user opens
   them (e.g. the sidebar uses drawn glyphs, not the folders' own icons) — that triggers permission
   prompts at launch.
@@ -353,7 +341,7 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
 |---|---|
 | `src/App` | windows, app-wide undo history, session save/restore, cut state |
 | `src/MainWindow` | menus, shortcuts, toolbar, sidebar, tabs, terminal panel and its tabs, AI popup, file operations |
-| `src/BrowserTab` | one tab: list (tree) / gallery / column views, history, selection, per-folder view memory (`folders.ini`) |
+| `src/BrowserTab` | a window's file browser: list (tree) / gallery / column views, history, selection, per-folder view memory (`folders.ini`) |
 | `src/FileProxy` | folder-first natural sorting, search filter, Korean columns, drop routing |
 | `src/FileOps` | background copy/move/trash/duplicate/extract with undo records |
 | `src/ItemDelegate` | row/tile painting, name colors, thumbnails, Finder-style rename editor |

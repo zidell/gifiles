@@ -227,7 +227,8 @@ int main(int argc, char *argv[])
     else if (paths.isEmpty())
         App::instance()->newWindow();
     else
-        App::instance()->newWindow(paths);
+        for (const QString &path : std::as_const(paths))
+            App::instance()->newWindow({path});
     // Development aid: GIFILES_SNAPSHOT=<dir> saves list/gallery/column renderings of the first
     // window (real platform rendering, unlike the offscreen tests) and quits.
     if (const QString dir = qEnvironmentVariable("GIFILES_SNAPSHOT"); !dir.isEmpty()) {

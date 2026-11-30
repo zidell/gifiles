@@ -340,10 +340,6 @@ Windows: Gifiles.exe 旁边，Linux AppImage: --appimage-extract 后的 squashfs
         <translation>展开终端</translation>
     </message>
     <message>
-        <source>이 탭의 터미널에서 프로그램이 실행 중입니다. 탭을 닫으면 함께 종료됩니다.</source>
-        <translation>此标签页的终端中有程序正在运行。关闭标签页会将其一并结束。</translation>
-    </message>
-    <message>
         <source>%1개 항목</source>
         <translation>%1 个项目</translation>
     </message>
@@ -1584,20 +1580,12 @@ command 中的占位符在运行时替换 (每个路径都按 shell 加引号:�
         <translation>新建窗口</translation>
     </message>
     <message>
-        <source>새로운 탭</source>
-        <translation>新建标签页</translation>
-    </message>
-    <message>
         <source>다음으로 열기…</source>
         <translation>打开方式…</translation>
     </message>
     <message>
-        <source>새로운 탭에서 열기</source>
-        <translation>在新标签页中打开</translation>
-    </message>
-    <message>
-        <source>탭 닫기</source>
-        <translation>关闭标签页</translation>
+        <source>새로운 윈도우에서 열기</source>
+        <translation>在新窗口中打开</translation>
     </message>
     <message>
         <source>윈도우 닫기</source>
@@ -1748,16 +1736,8 @@ command 中的占位符在运行时替换 (每个路径都按 shell 加引号:�
         <translation>最小化</translation>
     </message>
     <message>
-        <source>모든 윈도우 합치기</source>
-        <translation>合并所有窗口</translation>
-    </message>
-    <message>
-        <source>다음 탭 보기</source>
-        <translation>显示下一个标签页</translation>
-    </message>
-    <message>
-        <source>이전 탭 보기</source>
-        <translation>显示上一个标签页</translation>
+        <source>컨텍스트 메뉴 새로운 윈도우에서 열기</source>
+        <translation>上下文菜单 在新窗口中打开</translation>
     </message>
     <message>
         <source>전체 디스크 접근 권한…</source>
@@ -1868,44 +1848,16 @@ command 中的占位符在运行时替换 (每个路径都按 shell 加引号:�
         <translation>终端按键</translation>
     </message>
     <message>
+        <source>다음 터미널 탭</source>
+        <translation>下一个终端标签页</translation>
+    </message>
+    <message>
+        <source>이전 터미널 탭</source>
+        <translation>上一个终端标签页</translation>
+    </message>
+    <message>
         <source>터미널 탭 닫기</source>
         <translation>关闭终端标签页</translation>
-    </message>
-    <message>
-        <source>파일 탭 1</source>
-        <translation>文件标签页 1</translation>
-    </message>
-    <message>
-        <source>파일 탭 2</source>
-        <translation>文件标签页 2</translation>
-    </message>
-    <message>
-        <source>파일 탭 3</source>
-        <translation>文件标签页 3</translation>
-    </message>
-    <message>
-        <source>파일 탭 4</source>
-        <translation>文件标签页 4</translation>
-    </message>
-    <message>
-        <source>파일 탭 5</source>
-        <translation>文件标签页 5</translation>
-    </message>
-    <message>
-        <source>파일 탭 6</source>
-        <translation>文件标签页 6</translation>
-    </message>
-    <message>
-        <source>파일 탭 7</source>
-        <translation>文件标签页 7</translation>
-    </message>
-    <message>
-        <source>파일 탭 8</source>
-        <translation>文件标签页 8</translation>
-    </message>
-    <message>
-        <source>파일 탭 9</source>
-        <translation>文件标签页 9</translation>
     </message>
     <message>
         <source>터미널 탭 1</source>
@@ -2010,10 +1962,6 @@ command 中的占位符在运行时替换 (每个路径都按 shell 加引号:�
     <message>
         <source>컨텍스트 메뉴 다음으로 열기</source>
         <translation>菜单：打开方式</translation>
-    </message>
-    <message>
-        <source>컨텍스트 메뉴 새로운 탭에서 열기</source>
-        <translation>菜单：在新标签页中打开</translation>
     </message>
     <message>
         <source>컨텍스트 메뉴 퀵 뷰어</source>

@@ -488,12 +488,15 @@ QMap<QString, QVariant> readDocument(const toml::Document &doc, QStringList &pro
             if (key == QLatin1String("appearance/native_title_bar"))
                 continue; // removed (the unified title bar always; BetterTouchTool works with it since its hit-test fix)
             if (key == QLatin1String("general/new_window_opens_home"))
-                continue; // removed: a new window always starts at the current tab's folder
+                continue; // removed: a new window always starts at the current browser's folder
             if (key == QLatin1String("preview/quick_look_doc_width") || key == QLatin1String("preview/quick_look_doc_height") ||
                 key == QLatin1String("preview/quick_look_audio_width") || key == QLatin1String("preview/quick_look_audio_height"))
                 continue; // removed: one QSettings window size now follows every Quick Look content kind
             if (table == kShortcuts) {
                 const QString id = Shortcuts::currentId(kv.key()); // a renamed item keeps the user's keys
+                if (id == QStringLiteral("새로운 탭") || id == QStringLiteral("탭 닫기") || id == QStringLiteral("모든 윈도우 합치기") ||
+                    id.startsWith(QStringLiteral("파일 탭 ")))
+                    continue; // removed browser-tab commands from an older config
                 const auto &all = Shortcuts::entries();
                 if (std::none_of(all.begin(), all.end(), [&](const Shortcuts::Entry &e) { return e.id == id; })) {
                     problems << Gifiles::tr("%1: 이런 메뉴 항목은 없습니다 (무시)").arg(full);

@@ -273,7 +273,7 @@ class Smoke : public QObject {
         return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
     }
 
-    // The terminal tabs the panel shows: the current browser tab's stack.
+    // The terminal tabs shown by the browser's panel.
     QStackedWidget *termStack() const
     {
         auto *stacks = m_win->findChild<QStackedWidget *>(QStringLiteral("termStacks"));
@@ -341,7 +341,7 @@ private slots:
     {
         // Failed terminal tests must not leave a typed line, running program or open
         // panel for the next test, which shares this window.
-        // Every browser tab has its own terminals; the bar shows the current tab's.
+        // The browser owns the terminal stack mirrored by the panel's tab bar.
         if (auto *box = m_win->findChild<QMessageBox *>(QStringLiteral("closeBusyTab")))
             box->reject();
         auto *bar = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
@@ -430,7 +430,7 @@ private slots:
         key(Qt::Key_Down, Qt::ShiftModifier);
         QCOMPARE(tab()->selectedPaths().size(), 3);
 
-        key(Qt::Key_1, Qt::ControlModifier | Qt::AltModifier);
+        key(Qt::Key_1, Qt::ControlModifier);
         QCOMPARE(tab()->mode(), BrowserTab::Gallery);
         for (QAction *a : m_win->actions()) // the toolbar's view buttons follow
             if (a->isCheckable() && a->text() == QStringLiteral("갤러리로"))
@@ -442,7 +442,7 @@ private slots:
         shot("2-gallery");
 
         tab()->selectPaths({p("Beta/inner")});
-        key(Qt::Key_3, Qt::ControlModifier | Qt::AltModifier);
+        key(Qt::Key_3, Qt::ControlModifier);
         QCOMPARE(tab()->mode(), BrowserTab::Columns);
         // In column view the selected folder is the current folder (its contents show to the right).
         QTRY_COMPARE(tab()->path(), p("Beta/inner"));
@@ -453,7 +453,7 @@ private slots:
         QTest::qWait(600); // column view scrolls with an animation
         shot("3b-columns-file");
 
-        key(Qt::Key_2, Qt::ControlModifier | Qt::AltModifier);
+        key(Qt::Key_2, Qt::ControlModifier);
         QCOMPARE(tab()->mode(), BrowserTab::List);
         tab()->navigate(m_tmp.path());
         tab()->focusView();
@@ -1082,7 +1082,7 @@ private slots:
         m_win->activateWindow();
         first->setFocus();
 
-        // A program runs in the current tab: the browser's next folder opens in a new tab.
+        // A program runs in the current terminal tab: the browser's next folder opens in a new terminal tab.
         first->setFocus();
 #ifdef Q_OS_WIN
         QTest::keyClicks(first, "ping -n 30 127.0.0.1 > $null");
@@ -1118,7 +1118,7 @@ private slots:
         key(Qt::Key_Tab, kTerminalMods); // back to the busy tab for the close check below
         QTRY_COMPARE(current(), first.data());
 
-        // ⌘W in the terminal closes the terminal tab (ending its program), not the browser tab.
+        // ⌘W in the terminal closes the terminal tab (ending its program), not the window.
         const int browserTabs = m_win->findChild<QTabWidget *>()->count();
         key(Qt::Key_W, kTabMods);
         QTRY_VERIFY(!first);
@@ -1157,11 +1157,8 @@ private slots:
         Settings::instance()->setValue(Settings::TermShell, QString());
     }
 
-    // Terminals belong to the browser tab they were opened in: switching browser tabs shows that tab's
-    // terminals, folded or unfolded as it had them, and never types a cd or opens a terminal tab (a busy
-    // one used to sprout a new tab on every switch). Closing a tab whose terminal runs a program asks
-    // first; a tab moved to another window takes its shells along.
-    void terminalsBelongToTheirBrowserTab()
+    // The file browser has one view, while its terminal panel still has independent shell tabs.
+    void terminalTabsStayWithTheSingleBrowser()
     {
         useTestShell();
         auto canon = [](const QString &x) { return QFileInfo(x).canonicalFilePath(); };
@@ -1171,104 +1168,29 @@ private slots:
         };
         auto *bar = m_win->findChild<QTabBar *>(QStringLiteral("termTabs"));
         auto *tabs = m_win->findChild<QTabWidget *>();
-        const int before = tabs->count();
-        QPointer<MainWindow> other;
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(!tabs->tabBar()->isVisible());
         const auto restore = qScopeGuard([&] {
-            if (other)
-                other->close();
-            while (tabs->count() > before)
-                emit tabs->tabCloseRequested(tabs->count() - 1);
-            if (auto *box = m_win->findChild<QMessageBox *>(QStringLiteral("closeBusyTab")))
-                box->reject();
             tab()->navigate(m_tmp.path());
             m_win->activateWindow();
             (void)QTest::qWaitForWindowActive(m_win);
         });
-        BrowserTab *a = tab();
-        a->navigate(p("Alpha"));
+        tab()->navigate(p("Alpha"));
         key(Qt::Key_J, Qt::ControlModifier);
         QPointer<TerminalWidget> first = current();
         QTRY_VERIFY(first && first->isVisible());
         QTRY_VERIFY2_WITH_TIMEOUT(first->isReady(), qPrintable(first->screenText()), 15000);
         first->setFocus();
-#ifdef Q_OS_WIN
-        QTest::keyClicks(first, "ping -n 30 127.0.0.1 > $null");
-#else
-        QTest::keyClicks(first, "sleep 30");
-#endif
-        QTest::keyClick(first, Qt::Key_Return);
-        QTRY_VERIFY2(first->isBusy(), qPrintable(first->screenText()));
-
-        // A new browser tab has no terminal yet: the panel folds and its bar is empty.
-        BrowserTab *b = m_win->addTab(p("Beta"));
-        QTRY_COMPARE(tab(), b);
-        QTRY_VERIFY(!first->isVisible());
-        QCOMPARE(bar->count(), 0);
-        QCOMPARE(m_win->findChildren<TerminalWidget *>().size(), 1); // nothing opened for the busy one
-        key(Qt::Key_J, Qt::ControlModifier); // this tab's own terminal
+        key(Qt::Key_T, Qt::ControlModifier);
         QPointer<TerminalWidget> second = current();
         QTRY_VERIFY(second && second != first && second->isVisible());
         QTRY_VERIFY2_WITH_TIMEOUT(second->isReady(), qPrintable(second->screenText()), 15000);
-        QTRY_COMPARE(canon(second->shellCwd()), canon(p("Beta")));
-        QCOMPARE(bar->count(), 1);
-
-        // Back and forth: each tab shows its own shell, unfolded as it was; no cd, no new tabs.
-        for (int round = 0; round < 2; ++round) {
-            tabs->setCurrentWidget(a);
-            QTRY_VERIFY(first->isVisible());
-            QCOMPARE(current(), first.data());
-            QVERIFY(first->isBusy());
-            tabs->setCurrentWidget(b);
-            QTRY_VERIFY(second->isVisible());
-            QCOMPARE(current(), second.data());
-        }
+        QCOMPARE(bar->count(), 2);
         QCOMPARE(m_win->findChildren<TerminalWidget *>().size(), 2);
-        QCOMPARE(canon(a->path()), canon(p("Alpha")));
-        QCOMPARE(canon(second->shellCwd()), canon(p("Beta")));
-
-        // Folded in B stays folded in B; A still opens unfolded.
-        key(Qt::Key_J, Qt::ControlModifier);
-        QTRY_VERIFY(!second->isVisible());
-        tabs->setCurrentWidget(a);
-        QTRY_VERIFY(first->isVisible());
-        tabs->setCurrentWidget(b);
-        QTRY_VERIFY(!second->isVisible() && !first->isVisible());
-
-        // B's browser moves: only B's shell follows.
-        b->navigate(m_tmp.path());
-        QTRY_COMPARE(canon(second->shellCwd()), canon(m_tmp.path()));
-        QVERIFY(first->isBusy());
-
-        // A tab moved to another window brings its shells; they keep running.
-        other = App::instance()->newWindow({m_tmp.path()}, m_win);
-        QVERIFY(QTest::qWaitForWindowExposed(other));
-        m_win->moveTabTo(tabs->indexOf(b), other);
-        QCOMPARE(other->tab(), b);
-        QVERIFY(second && second->window() == other.data());
-        QCOMPARE(other->findChild<QTabBar *>(QStringLiteral("termTabs"))->count(), 1);
-        other->moveTabTo(other->findChild<QTabWidget *>()->indexOf(b), m_win);
-        QCOMPARE(tab(), b);
-        QVERIFY(second && second->window() == m_win);
-
-        // Closing A, whose terminal runs a program, asks first; 취소 keeps it, 닫기 ends both.
-        tabs->setCurrentWidget(a);
-        emit tabs->tabCloseRequested(tabs->indexOf(a));
-        QPointer<QMessageBox> box;
-        QTRY_VERIFY((box = m_win->findChild<QMessageBox *>(QStringLiteral("closeBusyTab"))) && box->isVisible());
-        box->button(QMessageBox::Cancel)->click();
-        QTRY_VERIFY(!box);
-        QVERIFY(tabs->indexOf(a) >= 0 && first);
-        emit tabs->tabCloseRequested(tabs->indexOf(a));
-        QTRY_VERIFY((box = m_win->findChild<QMessageBox *>(QStringLiteral("closeBusyTab"))) && box->isVisible());
-        QPushButton *close = nullptr;
-        for (QAbstractButton *btn : box->buttons())
-            if (box->buttonRole(btn) == QMessageBox::DestructiveRole)
-                close = qobject_cast<QPushButton *>(btn);
-        QVERIFY(close);
-        close->click();
-        QTRY_VERIFY(!first);
-        QCOMPARE(tabs->count(), before); // B stays, in A's place
-        QVERIFY(second);
+        QCOMPARE(canon(second->shellCwd()), canon(p("Alpha")));
+        tab()->navigate(p("Beta"));
+        QTRY_COMPARE(canon(second->shellCwd()), canon(p("Beta")));
+        QCOMPARE(tabs->count(), 1);
         Settings::instance()->setValue(Settings::TermShell, QString());
     }
 
@@ -1343,10 +1265,10 @@ private slots:
     {
         // Gallery chosen in Alpha sticks to Alpha; the parent keeps its own (list) view.
         tab()->navigate(m_tmp.path());
-        key(Qt::Key_2, Qt::ControlModifier | Qt::AltModifier);
+        key(Qt::Key_2, Qt::ControlModifier);
         tab()->navigate(p("Alpha"));
         tab()->focusView();
-        key(Qt::Key_1, Qt::ControlModifier | Qt::AltModifier);
+        key(Qt::Key_1, Qt::ControlModifier);
         QCOMPARE(tab()->mode(), BrowserTab::Gallery);
         tab()->navigate(m_tmp.path());
         QCOMPARE(tab()->mode(), BrowserTab::List);
@@ -1608,18 +1530,17 @@ private slots:
 
     void openKeyOpensEverySelectedItem()
     {
-        // ⌘↓ opens what is selected, like Finder (no menu): the first folder here, others in new tabs.
-        auto *tabs = m_win->findChild<QTabWidget *>();
-        const int before = tabs->count();
+        // ⌘↓ opens what is selected, like Finder (no menu): the first folder here, others in new windows.
+        const QList<MainWindow *> before = App::instance()->windows();
         tab()->focusView();
         tab()->selectPaths({p("Alpha"), p("Beta")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 2);
         key(Qt::Key_Down, Qt::ControlModifier);
         QVERIFY(!QApplication::activePopupWidget());
-        QTRY_COMPARE(tabs->count(), before + 1);
-        while (tabs->count() > before)
-            tabs->tabCloseRequested(tabs->count() - 1);
-        tabs->setCurrentIndex(0);
+        QTRY_COMPARE(App::instance()->windows().size(), before.size() + 1);
+        for (MainWindow *w : App::instance()->windows())
+            if (!before.contains(w))
+                w->close();
         QTRY_COMPARE(tab()->path(), p("Alpha"));
         tab()->navigate(m_tmp.path());
         // The context menu still names how many items its 열기 opens.
@@ -1785,16 +1706,16 @@ private slots:
         tab()->navigate(m_tmp.path());
     }
 
-    void openInNewTabOnlyForFolders()
+    void openInNewWindowOnlyForFolders()
     {
-        // Files have no tab to open in: the item is offered only when a folder is selected.
+        // Files have no browser window of their own: the item is offered only for folders.
         tab()->navigate(m_tmp.path());
         write(QStringLiteral("tabonly.txt"), "x\n");
         auto offered = [&] {
             bool found = false;
             itemMenu(false, [&](QMenu *menu) {
                 for (QAction *a : menu->actions())
-                    found = found || a->objectName() == QStringLiteral("새로운 탭에서 열기");
+                    found = found || a->objectName() == QStringLiteral("새로운 윈도우에서 열기");
             });
             return found;
         };
@@ -1815,11 +1736,15 @@ private slots:
         write(QStringLiteral("letters.txt"), "x\n");
         tab()->selectPaths({p("letters.txt")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 1);
-        // ㄷ (the E key on the Korean layout) = E: 새로운 탭에서 열기, here two folders.
+        // ㄷ (the E key on the Korean layout) = E: 새로운 윈도우에서 열기, here two folders.
         tab()->selectPaths({p("Alpha"), p("Beta")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 2);
-        auto *tabs = m_win->findChild<QTabWidget *>();
-        const int before = tabs->count();
+        const QList<MainWindow *> before = App::instance()->windows();
+        auto closeAdded = [&] {
+            for (MainWindow *w : App::instance()->windows())
+                if (!before.contains(w))
+                    w->close();
+        };
         QString seen; // what the menu offered, for a failure message
         const QString first = itemMenu(false, [&](QMenu *menu) {
             for (QAction *a : menu->actions())
@@ -1828,12 +1753,10 @@ private slots:
             seen += QStringLiteral(" | sel %1").arg(tab()->selectedPaths().size());
             QKeyEvent k(QEvent::KeyPress, 0, Qt::NoModifier, QStringLiteral("ㄷ"));
             seen += QCoreApplication::sendEvent(menu, &k) ? QStringLiteral(" | taken") : QStringLiteral(" | ignored");
-            seen += QStringLiteral(" | tabs %1").arg(tabs->count());
+            seen += QStringLiteral(" | windows %1").arg(App::instance()->windows().size());
         });
-        QTRY_VERIFY2(tabs->count() == before + 2, qPrintable(first + QStringLiteral(" | ") + seen));
-        while (tabs->count() > before)
-            tabs->tabCloseRequested(tabs->count() - 1);
-        tabs->setCurrentIndex(0);
+        QTRY_VERIFY2(App::instance()->windows().size() == before.size() + 2, qPrintable(first + QStringLiteral(" | ") + seen));
+        closeAdded();
         tab()->selectPaths({p("letters.txt")});
         QTRY_COMPARE(tab()->selectedPaths().size(), 1);
         // S opens "선택한 항목들…" with its first command chosen; the names are back afterwards.
@@ -1851,7 +1774,7 @@ private slots:
         for (QAction *a : m_win->actions())
             if (a->objectName() == QStringLiteral("경로 복사"))
                 QCOMPARE(a->text(), QStringLiteral("경로 복사")); // the letter was only for the menu
-        const QString id = QStringLiteral("컨텍스트 메뉴 새로운 탭에서 열기");
+        const QString id = QStringLiteral("컨텍스트 메뉴 새로운 윈도우에서 열기");
         const auto restore = qScopeGuard([id] { Settings::instance()->remove(QStringLiteral("shortcuts/") + id); });
         Shortcuts::instance()->assign(id, QKeySequence(QStringLiteral("F8")));
         tab()->selectPaths({p("Alpha"), p("Beta")});
@@ -1859,13 +1782,11 @@ private slots:
         itemMenu(false, [&](QMenu *menu) {
             QTest::keyClick(menu, Qt::Key_E); // the old menu key no longer runs the command
             QVERIFY(menu->isVisible());
-            QCOMPARE(tabs->count(), before);
+            QCOMPARE(App::instance()->windows().size(), before.size());
             QTest::keyClick(menu, Qt::Key_F8);
         });
-        QTRY_COMPARE(tabs->count(), before + 2);
-        while (tabs->count() > before)
-            tabs->tabCloseRequested(tabs->count() - 1);
-        tabs->setCurrentIndex(0);
+        QTRY_COMPARE(App::instance()->windows().size(), before.size() + 2);
+        closeAdded();
         QFile::remove(p("letters.txt"));
         const QString gallery = QStringLiteral("컨텍스트 메뉴 갤러리");
         const auto restoreGallery = qScopeGuard([gallery] { Settings::instance()->remove(QStringLiteral("shortcuts/") + gallery); });
@@ -1912,7 +1833,7 @@ private slots:
     void closeKeyClosesTheFrontWindowOnly()
     {
         // macOS's menu bar sends ⌘W to the main window's action while Settings is in front.
-        const int tabs = m_win->findChild<QTabWidget *>()->count();
+        const int browsers = m_win->findChild<QTabWidget *>()->count();
         SettingsDialog::showSingleton(m_win);
         QPointer<QWidget> dlg;
         for (QWidget *w : QApplication::topLevelWidgets())
@@ -1923,17 +1844,17 @@ private slots:
         dlg->activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(dlg));
         QTest::qWait(50);
-        QCOMPARE(QApplication::activeWindow(), dlg.data()); // else the action would close the tab
+        QCOMPARE(QApplication::activeWindow(), dlg.data());
         bool found = false;
         for (QAction *a : m_win->actions())
-            if (a->objectName() == QStringLiteral("탭 닫기")) {
+            if (a->objectName() == QStringLiteral("윈도우 닫기")) {
                 found = true;
                 a->trigger();
             }
         QVERIFY(found);
         QTRY_VERIFY2(!dlg, QApplication::activeWindow() ? QApplication::activeWindow()->metaObject()->className() : "none");
         QVERIFY(m_win->isVisible());
-        QCOMPARE(m_win->findChild<QTabWidget *>()->count(), tabs);
+        QCOMPARE(m_win->findChild<QTabWidget *>()->count(), browsers);
         m_win->activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(m_win));
     }
@@ -2860,9 +2781,8 @@ private slots:
             QTRY_COMPARE(tab()->path(), p("fav"));
             QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("fav/note.txt")});
         }
-        // Context menu: open in a new tab, remove from the sidebar.
-        auto *tabs = m_win->findChild<QTabWidget *>();
-        const int tabCount = tabs->count();
+        // Context menu: open in a new window, remove from the sidebar.
+        const QList<MainWindow *> windowsBefore = App::instance()->windows();
         auto menuOn = [&](const QString &path, const QString &item) {
             bool found = false;
             onNextPopup([&](QWidget *w) {
@@ -2880,11 +2800,13 @@ private slots:
             QApplication::sendEvent(sb->viewport(), &e);
             return found;
         };
-        QVERIFY(menuOn(C, QStringLiteral("새로운 탭에서 열기")));
-        QTRY_COMPARE(tabs->count(), tabCount + 1);
-        QCOMPARE(tab()->path(), C);
-        tabs->tabCloseRequested(tabs->currentIndex());
-        QTRY_COMPARE(tabs->count(), tabCount);
+        QVERIFY(menuOn(C, QStringLiteral("새로운 윈도우에서 열기")));
+        QTRY_COMPARE(App::instance()->windows().size(), windowsBefore.size() + 1);
+        for (MainWindow *w : App::instance()->windows())
+            if (!windowsBefore.contains(w)) {
+                QCOMPARE(w->tab()->path(), C);
+                w->close();
+            }
         QVERIFY(menuOn(A, QStringLiteral("사이드바에서 제거")));
         QTRY_COMPARE(shown(), native({B, C, p("fav/note.txt")}));
         QVERIFY(!Sidebar::favorites().contains(A));
@@ -2893,7 +2815,7 @@ private slots:
 
     void sidebarEjectsADrive()
     {
-        // 위치 → right-click a drive → 추출: the tabs on it go home first (an open folder keeps the drive
+        // 위치 → right-click a drive → 추출: browsers on it go home first (an open folder keeps the drive
         // busy), then it is ejected. The system drive offers no 추출. Tried with a disk image on macOS.
 #ifndef Q_OS_MACOS
         QSKIP("needs hdiutil (macOS)");
@@ -2925,7 +2847,6 @@ private slots:
         QVERIFY(QDir().mkpath(root + QStringLiteral("/inner/deeper")));
         tab()->navigate(root + QStringLiteral("/inner"));
         QTRY_COMPARE(tab()->path(), root + QStringLiteral("/inner"));
-        BrowserTab *other = m_win->addTab(root, false);
         QTest::qWait(300); // the folders get listed (and watched)
 
         emit Theme::instance()->changed(); // rebuilds the sidebar: the new volume is listed
@@ -2954,7 +2875,7 @@ private slots:
             QApplication::sendEvent(sb->viewport(), &e);
             return offered;
         };
-        QCOMPARE(menuOn(QStringLiteral("/"), QString()), QStringList{QStringLiteral("새로운 탭에서 열기")});
+        QCOMPARE(menuOn(QStringLiteral("/"), QString()), QStringList{QStringLiteral("새로운 윈도우에서 열기")});
         // A -nobrowse image isn't among Qt's mounted volumes (so not in the sidebar): ask as its 추출 does.
         QVERIFY(util::canEject(QStorageInfo(root)));
         {
@@ -3098,10 +3019,8 @@ private slots:
         tab()->navigate(m_tmp.path());
     }
 
-    void sessionRestoresWindowsTabsAndModes()
+    void sessionRestoresOneBrowserPerWindow()
     {
-        // Quitting saves every window's tabs, their views and the current tab; the next start opens
-        // them again. Tabs whose folder is gone are left out, and a window with none left too.
         auto mainWindows = [] {
             QList<MainWindow *> out;
             for (QWidget *w : QApplication::topLevelWidgets())
@@ -3118,23 +3037,23 @@ private slots:
             m_win->activateWindow();
             (void)QTest::qWaitForWindowActive(m_win);
         });
-        QPointer<MainWindow> w2 = App::instance()->newWindow({p("Alpha"), p("Beta")}, m_win);
+        QPointer<MainWindow> w2 = App::instance()->newWindow({p("Alpha")}, m_win);
         QVERIFY(QTest::qWaitForWindowExposed(w2));
         auto *tabs2 = w2->findChild<QTabWidget *>();
-        QCOMPARE(tabs2->count(), 2);
-        tabs2->setCurrentIndex(1);
+        QCOMPARE(tabs2->count(), 1);
+        QVERIFY(!tabs2->tabBar()->isVisible());
         w2->tab()->setMode(BrowserTab::Columns);
-        tabs2->setCurrentIndex(0);
-        w2->tab()->setMode(BrowserTab::List);
-        tabs2->setCurrentIndex(1);
         App::instance()->saveSession({w2});
         QSettings s;
         QVariantList saved = s.value(QStringLiteral("session/windows")).toList();
         QCOMPARE(saved.size(), 1);
         QVariantMap first = saved.first().toMap();
-        QCOMPARE(first.value(QStringLiteral("tabs")).toStringList(), (QStringList{p("Alpha"), p("Beta")}));
-        QCOMPARE(first.value(QStringLiteral("current")).toInt(), 1);
-        // A folder deleted since, and a window that had only such folders.
+        QCOMPARE(first.value(QStringLiteral("path")).toString(), p("Alpha"));
+        QCOMPARE(first.value(QStringLiteral("mode")).toInt(), int(BrowserTab::Columns));
+
+        // A legacy multi-tab session keeps only the nearest valid folder to its old current tab.
+        first.remove(QStringLiteral("path"));
+        first.remove(QStringLiteral("mode"));
         first.insert(QStringLiteral("tabs"), QStringList{p("Alpha"), p("gone-away"), p("Beta")});
         first.insert(QStringLiteral("modes"), QVariantList{int(BrowserTab::List), int(BrowserTab::Gallery), int(BrowserTab::Columns)});
         first.insert(QStringLiteral("current"), 1);
@@ -3151,34 +3070,16 @@ private slots:
                 opened << w;
         QCOMPARE(opened.size(), 1);
         auto *tabs = opened.first()->findChild<QTabWidget *>();
-        QCOMPARE(tabs->count(), 2);
-        QCOMPARE(static_cast<BrowserTab *>(tabs->widget(0))->path(), p("Alpha"));
-        QCOMPARE(static_cast<BrowserTab *>(tabs->widget(1))->path(), p("Beta"));
-        QCOMPARE(tabs->currentIndex(), 1);
-        QCOMPARE(static_cast<BrowserTab *>(tabs->widget(0))->mode(), BrowserTab::List);
-        QCOMPARE(static_cast<BrowserTab *>(tabs->widget(1))->mode(), BrowserTab::Columns);
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(!tabs->tabBar()->isVisible());
+        QCOMPARE(opened.first()->tab()->path(), p("Beta"));
+        QCOMPARE(opened.first()->tab()->mode(), BrowserTab::Columns);
     }
 
-    void windowOpensItsTabsInOrder()
+    void fileBrowserHasNoTabsAndNumberKeysChangeView()
     {
-        // A window made from several folders (a restored session, ⌘N) shows them in that order.
-        QPointer<MainWindow> w2 = App::instance()->newWindow({p("Alpha"), p("Beta"), p("감마")}, m_win);
-        const auto restore = qScopeGuard([this, w2] {
-            if (w2)
-                w2->close();
-            m_win->activateWindow();
-            (void)QTest::qWaitForWindowActive(m_win);
-        });
-        QVERIFY(QTest::qWaitForWindowExposed(w2));
-        auto *tabs = w2->findChild<QTabWidget *>();
-        QStringList paths;
-        for (int i = 0; i < tabs->count(); ++i)
-            paths << static_cast<BrowserTab *>(tabs->widget(i))->path();
-        QCOMPARE(paths, (QStringList{p("Alpha"), p("Beta"), p("감마")}));
-    }
-
-    void tabKeysCycleAndLastTabClosesWindow()
-    {
+        // Even legacy callers that pass several folders get one browser. Ctrl/Cmd+1–3 changes
+        // its view type; Ctrl/Cmd+T cannot create a file tab.
         QPointer<MainWindow> w2 = App::instance()->newWindow({p("Alpha"), p("Beta"), p("감마")}, m_win);
         const auto restore = qScopeGuard([this, w2] {
             if (w2)
@@ -3190,111 +3091,18 @@ private slots:
         w2->activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(w2));
         auto *tabs = w2->findChild<QTabWidget *>();
-        QCOMPARE(tabs->count(), 3);
-        QCOMPARE(tabs->currentIndex(), 0);
-        auto pathAt = [tabs](int i) { return static_cast<BrowserTab *>(tabs->widget(i))->path(); };
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(!tabs->tabBar()->isVisible());
+        QCOMPARE(w2->tab()->path(), p("Alpha"));
         w2->tab()->focusView();
-        const auto mode = w2->tab()->mode();
-        key(Qt::Key_3, Qt::ControlModifier);
-        QTRY_COMPARE(tabs->currentIndex(), 2);
-        QCOMPARE(w2->tab()->mode(), mode);
-        key(Qt::Key_9, Qt::ControlModifier); // no ninth tab
-        QCOMPARE(tabs->currentIndex(), 2);
         key(Qt::Key_1, Qt::ControlModifier);
-        QTRY_COMPARE(tabs->currentIndex(), 0);
-        key(Qt::Key_Tab, kTerminalMods); // ⌃Tab: next tab
-        QTRY_COMPARE(tabs->currentIndex(), 1);
-        QCOMPARE(w2->tab()->path(), pathAt(1));
-        QCOMPARE(tabs->tabText(1), util::displayName(pathAt(1)));
-        QCOMPARE(w2->windowTitle(), util::displayName(pathAt(1)));
-        key(Qt::Key_BraceRight, Qt::ControlModifier); // ⌘}
-        QTRY_COMPARE(tabs->currentIndex(), 2);
-        key(Qt::Key_Tab, kTerminalMods); // wraps around
-        QTRY_COMPARE(tabs->currentIndex(), 0);
-        key(Qt::Key_Backtab, kTerminalMods | Qt::ShiftModifier); // previous, also wrapping
-        QTRY_COMPARE(tabs->currentIndex(), 2);
-        key(Qt::Key_BraceLeft, Qt::ControlModifier); // ⌘{ back, wrapping
-        QTRY_COMPARE(tabs->currentIndex(), 1);
-        // ⌘W closes tabs; on the last one it closes the window, not the app.
-        for (int n = 3; n > 1; --n) {
-            w2->tab()->focusView();
-            key(Qt::Key_W, Qt::ControlModifier);
-            QTRY_COMPARE(tabs->count(), n - 1);
-        }
-        w2->tab()->focusView();
-        key(Qt::Key_W, Qt::ControlModifier);
-        QTRY_VERIFY(!w2 || !w2->isVisible());
-        QVERIFY(m_win->isVisible());
-    }
-
-    // Tabs between windows: a tab moves into another window with its history; pulled out it becomes a window
-    // of its own; 모든 윈도우 합치기 gathers every tab, and a window left without tabs closes. The drags
-    // themselves (tabBarEvent, the system window move) can't be driven offscreen; their drop target can.
-    void tabsMoveBetweenWindows()
-    {
-        auto *tabs1 = m_win->findChild<QTabWidget *>();
-        const int before = tabs1->count();
-        QPointer<MainWindow> w2 = App::instance()->newWindow({p("Alpha"), p("Beta")}, m_win);
-        QPointer<MainWindow> w3;
-        const auto restore = qScopeGuard([&] {
-            for (const QPointer<MainWindow> &w : {w2, w3})
-                if (w)
-                    w->close();
-            while (tabs1->count() > before)
-                emit tabs1->tabCloseRequested(tabs1->count() - 1);
-            m_win->activateWindow();
-            (void)QTest::qWaitForWindowActive(m_win);
-        });
-        QVERIFY(QTest::qWaitForWindowExposed(w2));
-        auto *tabs2 = w2->findChild<QTabWidget *>();
-        // The drop target is the other window whose toolbar + tab bar holds the point.
-        QCOMPARE(m_win->tabDropTarget(w2->tabDropZone().center()), w2.data());
-        QVERIFY(!m_win->tabDropTarget(w2->tabDropZone().bottomLeft() + QPoint(0, 40)));
-        QVERIFY(!w2->tabDropTarget(w2->tabDropZone().center())); // never its own window
-
-        auto *beta = static_cast<BrowserTab *>(tabs2->widget(1));
-        beta->navigate(p("Alpha"));
-        QTRY_COMPARE(beta->path(), p("Alpha"));
-        w2->moveTabTo(1, m_win);
-        QCOMPARE(tabs2->count(), 1);
-        QCOMPARE(tabs1->count(), before + 1);
-        QCOMPARE(m_win->tab(), beta);
-        QVERIFY(beta->canGoBack()); // its history came along
-        QCOMPARE(tabs1->tabText(tabs1->indexOf(beta)), util::displayName(p("Alpha")));
-
-        w3 = m_win->detachTab(tabs1->indexOf(beta), m_win->frameGeometry().topRight() + QPoint(300, 200));
-        QVERIFY(w3);
-        QCOMPARE(w3->tab(), beta);
-        QCOMPARE(w3->findChild<QTabWidget *>()->count(), 1);
-        QCOMPARE(tabs1->count(), before);
-        QVERIFY(!w2->detachTab(0, QPoint())); // a window's only tab stays put
-
-        // Pulled off the tab bar with the mouse and let go outside every window: a window of its own.
-        w2->addTab(p("Beta"), false, true);
-        QTabBar *bar = tabs2->tabBar();
-        QTRY_VERIFY(bar->isVisible());
-        QPointer<BrowserTab> pulled = static_cast<BrowserTab *>(tabs2->widget(1));
-        const QPoint from = bar->tabRect(1).center();
-        QTest::mousePress(bar, Qt::LeftButton, {}, from);
-        QTest::mouseMove(bar, from + QPoint(0, 3 * bar->height()));
-        const QPoint away = w2->frameGeometry().bottomRight() + QPoint(200, 200);
-        QTest::mouseMove(bar, bar->mapFromGlobal(away));
-        QTest::mouseRelease(bar, Qt::LeftButton, {}, bar->mapFromGlobal(away));
-        QCOMPARE(tabs2->count(), 1);
-        QVERIFY(pulled && pulled->window() != w2.data() && pulled->window() != m_win);
-        QPointer<MainWindow> w4 = qobject_cast<MainWindow *>(pulled->window());
-        QVERIFY(w4);
-        const auto closeW4 = qScopeGuard([w4] {
-            if (w4)
-                w4->close();
-        });
-
-        m_win->mergeAllWindows();
-        QCOMPARE(tabs1->count(), before + 3);
-        QTRY_VERIFY(!w4 || !w4->isVisible());
-        QTRY_VERIFY(!w2 || !w2->isVisible());
-        QTRY_VERIFY(!w3 || !w3->isVisible());
-        QVERIFY(tabs1->indexOf(beta) >= 0);
+        QTRY_COMPARE(w2->tab()->mode(), BrowserTab::Gallery);
+        key(Qt::Key_2, Qt::ControlModifier);
+        QTRY_COMPARE(w2->tab()->mode(), BrowserTab::List);
+        key(Qt::Key_3, Qt::ControlModifier);
+        QTRY_COMPARE(w2->tab()->mode(), BrowserTab::Columns);
+        key(Qt::Key_T, Qt::ControlModifier);
+        QCOMPARE(tabs->count(), 1);
     }
 
     void pasteConflictsAskAndReplaceIsUndoable()
@@ -4253,7 +4061,7 @@ private slots:
         }
     }
 
-    void galleryWheelMovesOneTileRow()
+    void galleryWheelMatchesListSpeed()
     {
         const auto restore = qScopeGuard([this] {
             tab()->setMode(BrowserTab::List, true);
@@ -4278,7 +4086,9 @@ private slots:
                           Qt::NoModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(gallery->viewport(), &wheel);
         const int rowHeight = gallery->gridSize().height();
-        QVERIFY(qAbs(scroll->value() - rowHeight) <= qMax(1, QApplication::wheelScrollLines()));
+        const int expected = scroll->singleStep() * qMax(1, QApplication::wheelScrollLines());
+        QVERIFY(qAbs(scroll->value() - expected) <= 1);
+        QVERIFY2(scroll->value() < rowHeight / 2, qPrintable(QStringLiteral("wheel=%1 row=%2").arg(scroll->value()).arg(rowHeight)));
     }
 
     // Terminal tabs dragged into another order keep each tab with its shell; a click on a tab of the
@@ -4314,7 +4124,7 @@ private slots:
         QTRY_VERIFY(!shown->isVisible());
         tab()->navigate(m_tmp.path());
 
-        // The icon size slider (gallery): this folder's size, and the default for new tabs.
+        // The icon size slider (gallery): the folder's size and the default for new windows.
         QSlider *slider = nullptr;
         for (QSlider *sl : m_win->findChildren<QSlider *>())
             if (sl->toolTip() == Gifiles::tr("아이콘 크기"))
@@ -4326,6 +4136,21 @@ private slots:
         slider->setValue(150);
         QCOMPARE(Settings::instance()->value(Settings::IconSize).toInt(), 150);
         QCOMPARE(tab()->view()->iconSize().width(), 150);
+        tab()->navigate(p("Alpha"));
+        tab()->setMode(BrowserTab::Gallery, true);
+        slider->setValue(88);
+        QCOMPARE(tab()->view()->iconSize().width(), 88);
+        tab()->navigate(m_tmp.path());
+        QCOMPARE(slider->value(), 150);
+        QCOMPARE(tab()->iconSize(), 150); // folder-specific zoom survives leaving and returning
+        tab()->setMode(BrowserTab::Gallery);
+        QCOMPARE(tab()->view()->iconSize().width(), 150);
+        QPointer<MainWindow> sameFolder = App::instance()->newWindow({m_tmp.path()}, m_win);
+        QVERIFY(QTest::qWaitForWindowExposed(sameFolder));
+        QCOMPARE(sameFolder->tab()->iconSize(), 150); // and survives a new window / app restart path
+        sameFolder->close();
+        m_win->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(m_win));
         tab()->setMode(BrowserTab::List, true);
 
         // 업데이트 확인…: off in a build by hand, and it says why.
@@ -4343,25 +4168,28 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(m_win));
     }
 
-    void tabsAndWindows()
+    void browserAndWindows()
     {
         auto *tabs = m_win->findChild<QTabWidget *>();
+        QCOMPARE(tabs->count(), 1);
+        QVERIFY(!tabs->tabBar()->isVisible());
         tab()->focusView();
         key(Qt::Key_T, Qt::ControlModifier);
-        QTRY_COMPARE(tabs->count(), 2);
-        tab()->navigate(p("Beta"));
-        shot("7-tabs");
-        key(Qt::Key_W, Qt::ControlModifier);
-        QTRY_COMPARE(tabs->count(), 1);
-        QCOMPARE(tab()->path(), m_tmp.path());
+        QCOMPARE(tabs->count(), 1); // file-view Ctrl/Cmd+T has no meaning
+        shot("7-browser");
 
-        const int before = QApplication::topLevelWidgets().size();
-        int windows = 0;
+        const int before = App::instance()->windows().size();
         key(Qt::Key_N, Qt::ControlModifier);
-        for (QWidget *w : QApplication::topLevelWidgets())
-            windows += qobject_cast<MainWindow *>(w) && w->isVisible();
-        QCOMPARE(windows, 2);
-        QVERIFY(QApplication::topLevelWidgets().size() > before);
+        QTRY_COMPARE(App::instance()->windows().size(), before + 1);
+        QPointer<MainWindow> fresh = App::instance()->windows().last();
+        QVERIFY(fresh && fresh != m_win);
+        QCOMPARE(fresh->findChild<QTabWidget *>()->count(), 1);
+        fresh->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(fresh));
+        fresh->tab()->focusView();
+        key(Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(!fresh || !fresh->isVisible());
+        QVERIFY(m_win->isVisible());
     }
 };
 

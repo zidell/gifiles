@@ -2057,16 +2057,16 @@ private slots:
         Sidebar::setFavorites({});
         emit Theme::instance()->changed(); // rebuilds the sidebar (it doesn't follow the setting itself)
         QCOMPARE(menuOn(p("Beta"), QStringLiteral("즐겨찾기에 추가")),
-                 (QStringList{QStringLiteral("새로운 탭에서 열기"), QStringLiteral("즐겨찾기에 추가"), QStringLiteral("최근 폴더에서 제거"),
+                 (QStringList{QStringLiteral("새로운 윈도우에서 열기"), QStringLiteral("즐겨찾기에 추가"), QStringLiteral("최근 폴더에서 제거"),
                               QStringLiteral("최근 폴더 모두 지우기")}));
         QCOMPARE(Sidebar::favorites(), QStringList{p("Beta")});
         QTRY_VERIFY(rowOf(p("Beta")));
         QVERIFY(!menuOn(p("Beta"), QString()).contains(QStringLiteral("즐겨찾기에 추가"))); // already one
         menuOn(p("Beta"), QStringLiteral("최근 폴더에서 제거"));
         QTRY_COMPARE(recentPaths(), QStringList{p("Alpha")});
-        QSignalSpy newTab(sb, &Sidebar::openInNewTab);
-        menuOn(p("Alpha"), QStringLiteral("새로운 탭에서 열기"));
-        QCOMPARE(newTab.size(), 1);
+        QSignalSpy newWindow(sb, &Sidebar::openInNewWindow);
+        menuOn(p("Alpha"), QStringLiteral("새로운 윈도우에서 열기"));
+        QCOMPARE(newWindow.size(), 1);
         r->note(p("Beta"));
         QTRY_COMPARE(recentPaths().size(), 2);
         menuOn(p("Alpha"), QStringLiteral("최근 폴더 모두 지우기"));

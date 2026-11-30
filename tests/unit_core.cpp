@@ -693,6 +693,9 @@ private slots:
 
         QTest::newRow("shortcut ok") << QStringLiteral("[shortcuts]\n\"열기\" = [\"Ctrl+O\", \"F3\"]\n\"새로운 탭에서 열기\" = []\n") << none;
         QTest::newRow("shortcut renamed") << QStringLiteral("[shortcuts]\n\"훑어보기\" = [\"Space\"]\n\"컨텍스트 메뉴 새 탭에서 열기\" = [\"E\"]\n") << none;
+        QTest::newRow("removed browser-tab shortcuts ignored")
+            << QStringLiteral("[shortcuts]\n\"새로운 탭\" = [\"Ctrl+T\"]\n\"탭 닫기\" = [\"Ctrl+W\"]\n\"파일 탭 1\" = [\"Ctrl+1\"]\n\"모든 윈도우 합치기\" = []\n")
+            << none;
         QTest::newRow("shortcut unknown") << QStringLiteral("[shortcuts]\n\"없는 메뉴\" = []\n") << QStringList{QStringLiteral("shortcuts.없는 메뉴: 이런 메뉴 항목은 없습니다")};
         QTest::newRow("shortcut string") << QStringLiteral("[shortcuts]\n\"열기\" = \"Ctrl+O\"\n") << QStringList{QStringLiteral("shortcuts.열기: [\"Ctrl+O\", ...]")};
         QTest::newRow("shortcut empty key") << QStringLiteral("[shortcuts]\n\"열기\" = [\"Ctrl+O\", \"\"]\n")
@@ -1504,6 +1507,10 @@ private slots:
         QCOMPARE(sc->defaults(QStringLiteral("열기")), QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+Down"))});
         QCOMPARE(sc->defaults(QStringLiteral("이름 변경")), QList<QKeySequence>{QKeySequence(QStringLiteral("Return"))});
         QCOMPARE(sc->defaults(QStringLiteral("상위 폴더")), QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+Up"))});
+        QCOMPARE(sc->defaults(QStringLiteral("갤러리로")), QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+1"))});
+        QCOMPARE(sc->defaults(QStringLiteral("목록으로")), QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+2"))});
+        QCOMPARE(sc->defaults(QStringLiteral("컬럼으로")), QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+3"))});
+        QCOMPARE(sc->defaults(QStringLiteral("윈도우 닫기")), QList<QKeySequence>{QKeySequence(QStringLiteral("Ctrl+W"))});
     }
 
 
@@ -1512,7 +1519,10 @@ private slots:
         QCOMPARE(Shortcuts::currentId(QStringLiteral("훑어보기")), QStringLiteral("퀵 뷰어"));
         QCOMPARE(Shortcuts::currentId(QStringLiteral("훑어보기 닫기")), QStringLiteral("퀵 뷰어 닫기"));
         QCOMPARE(Shortcuts::currentId(QStringLiteral("컨텍스트 메뉴 훑어보기")), QStringLiteral("컨텍스트 메뉴 퀵 뷰어"));
-        QCOMPARE(Shortcuts::currentId(QStringLiteral("컨텍스트 메뉴 새 탭에서 열기")), QStringLiteral("컨텍스트 메뉴 새로운 탭에서 열기"));
+        QCOMPARE(Shortcuts::currentId(QStringLiteral("새로운 탭에서 열기")), QStringLiteral("새로운 윈도우에서 열기"));
+        QCOMPARE(Shortcuts::currentId(QStringLiteral("컨텍스트 메뉴 새 탭에서 열기")), QStringLiteral("컨텍스트 메뉴 새로운 윈도우에서 열기"));
+        QCOMPARE(Shortcuts::currentId(QStringLiteral("다음 탭 보기")), QStringLiteral("다음 터미널 탭"));
+        QCOMPARE(Shortcuts::currentId(QStringLiteral("이전 탭 보기")), QStringLiteral("이전 터미널 탭"));
         QCOMPARE(Shortcuts::currentId(QStringLiteral("열기")), QStringLiteral("열기"));
         QCOMPARE(Shortcuts::currentId(QString()), QString());
         QSet<QString> ids;
@@ -1530,7 +1540,7 @@ private slots:
                 QCOMPARE(QKeySequence(strings[i], QKeySequence::PortableText), e.defaults[i]);
             }
         }
-        for (const char *renamed : {"훑어보기", "컨텍스트 메뉴 훑어보기", "컨텍스트 메뉴 새 탭에서 열기"})
+        for (const char *renamed : {"훑어보기", "컨텍스트 메뉴 훑어보기", "새로운 탭에서 열기", "컨텍스트 메뉴 새 탭에서 열기"})
             QVERIFY(ids.contains(Shortcuts::currentId(QString::fromUtf8(renamed))));
         QCOMPARE(Shortcuts::toStrings({}), QStringList());
         QCOMPARE(Shortcuts::toStrings({QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), QKeySequence(Qt::Key_F2),

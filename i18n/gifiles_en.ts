@@ -341,10 +341,6 @@ GIFILES_CONFIG_DIR environment variable changes the folder. More details: the in
         <translation>Expand Terminal</translation>
     </message>
     <message>
-        <source>이 탭의 터미널에서 프로그램이 실행 중입니다. 탭을 닫으면 함께 종료됩니다.</source>
-        <translation>A program is running in this tab&apos;s terminal. Closing the tab will end it.</translation>
-    </message>
-    <message>
         <source>%1개 항목</source>
         <translation>%1 items</translation>
     </message>
@@ -1585,20 +1581,12 @@ Shell scripts work too. Example:
         <translation>New Window</translation>
     </message>
     <message>
-        <source>새로운 탭</source>
-        <translation>New Tab</translation>
-    </message>
-    <message>
         <source>다음으로 열기…</source>
         <translation>Open With…</translation>
     </message>
     <message>
-        <source>새로운 탭에서 열기</source>
-        <translation>Open in New Tab</translation>
-    </message>
-    <message>
-        <source>탭 닫기</source>
-        <translation>Close Tab</translation>
+        <source>새로운 윈도우에서 열기</source>
+        <translation>Open in New Window</translation>
     </message>
     <message>
         <source>윈도우 닫기</source>
@@ -1749,16 +1737,8 @@ Shell scripts work too. Example:
         <translation>Minimize</translation>
     </message>
     <message>
-        <source>모든 윈도우 합치기</source>
-        <translation>Merge All Windows</translation>
-    </message>
-    <message>
-        <source>다음 탭 보기</source>
-        <translation>Show Next Tab</translation>
-    </message>
-    <message>
-        <source>이전 탭 보기</source>
-        <translation>Show Previous Tab</translation>
+        <source>컨텍스트 메뉴 새로운 윈도우에서 열기</source>
+        <translation>Context Menu Open in New Window</translation>
     </message>
     <message>
         <source>전체 디스크 접근 권한…</source>
@@ -1869,44 +1849,16 @@ Shell scripts work too. Example:
         <translation>Terminal Keys</translation>
     </message>
     <message>
+        <source>다음 터미널 탭</source>
+        <translation>Next Terminal Tab</translation>
+    </message>
+    <message>
+        <source>이전 터미널 탭</source>
+        <translation>Previous Terminal Tab</translation>
+    </message>
+    <message>
         <source>터미널 탭 닫기</source>
         <translation>Close Terminal Tab</translation>
-    </message>
-    <message>
-        <source>파일 탭 1</source>
-        <translation>File Tab 1</translation>
-    </message>
-    <message>
-        <source>파일 탭 2</source>
-        <translation>File Tab 2</translation>
-    </message>
-    <message>
-        <source>파일 탭 3</source>
-        <translation>File Tab 3</translation>
-    </message>
-    <message>
-        <source>파일 탭 4</source>
-        <translation>File Tab 4</translation>
-    </message>
-    <message>
-        <source>파일 탭 5</source>
-        <translation>File Tab 5</translation>
-    </message>
-    <message>
-        <source>파일 탭 6</source>
-        <translation>File Tab 6</translation>
-    </message>
-    <message>
-        <source>파일 탭 7</source>
-        <translation>File Tab 7</translation>
-    </message>
-    <message>
-        <source>파일 탭 8</source>
-        <translation>File Tab 8</translation>
-    </message>
-    <message>
-        <source>파일 탭 9</source>
-        <translation>File Tab 9</translation>
     </message>
     <message>
         <source>터미널 탭 1</source>
@@ -2011,10 +1963,6 @@ Shell scripts work too. Example:
     <message>
         <source>컨텍스트 메뉴 다음으로 열기</source>
         <translation>Context Menu: Open With</translation>
-    </message>
-    <message>
-        <source>컨텍스트 메뉴 새로운 탭에서 열기</source>
-        <translation>Context Menu: Open in New Tab</translation>
     </message>
     <message>
         <source>컨텍스트 메뉴 퀵 뷰어</source>

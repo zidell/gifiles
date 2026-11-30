@@ -567,7 +567,7 @@ void Sidebar::contextMenuEvent(QContextMenuEvent *e)
         return;
     const QString path = it->data(0, PathRole).toString();
     QMenu menu(this);
-    menu.addAction(Gifiles::tr("새로운 탭에서 열기"), this, [this, path] { emit openInNewTab(path); });
+    menu.addAction(Gifiles::tr("새로운 윈도우에서 열기"), this, [this, path] { emit openInNewWindow(path); });
     if (volume) {
         if (util::canEject(QStorageInfo(path)))
             menu.addAction(Gifiles::tr("추출"), this, [this, path] { emit ejectRequested(path); });

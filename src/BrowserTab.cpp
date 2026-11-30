@@ -312,6 +312,7 @@ void setFinderColumnOrder(QHeaderView *header)
 
 BrowserTab::BrowserTab(const QString &path, Mode mode, bool showHidden, QWidget *parent) : QWidget(parent)
 {
+    m_iconSize = qBound(32, Settings::instance()->value(Settings::IconSize).toInt(), 256);
     m_fs = new QFileSystemModel(this);
     m_fs->setIconProvider(new BrowserIconProvider(m_fs));
     m_fs->setReadOnly(false); // enables in-place editing; the delegate performs the actual rename
@@ -433,6 +434,7 @@ BrowserTab::BrowserTab(const QString &path, Mode mode, bool showHidden, QWidget 
             v->setFont(f);
             v->doItemsLayout();
         }
+        setIconSize(m_iconSize);
     };
     applyFont();
     connect(Settings::instance(), &Settings::changed, this, [applyFont](const QString &key) {
@@ -1048,15 +1050,15 @@ void BrowserTab::renameSelected()
     view()->edit(idx);
 }
 
-void BrowserTab::openIndex(const QModelIndex &idx, bool inNewTab)
+void BrowserTab::openIndex(const QModelIndex &idx, bool inNewWindow)
 {
     if (!idx.isValid())
         return;
     const QString p = m_proxy->filePath(idx);
     const QFileInfo fi(p);
     if (fi.isDir() && !util::isPackage(fi)) {
-        if (inNewTab) {
-            emit openInNewTabRequested(p);
+        if (inNewWindow) {
+            emit openInNewWindowRequested(p);
         } else if (m_mode == Columns) {
             // Step into the folder: select its first item (once loaded, if it isn't yet).
             m_enterWhenLoaded = p;
@@ -1076,7 +1078,7 @@ void BrowserTab::openIndex(const QModelIndex &idx, bool inNewTab)
         OpenWith::open(p); // honours "항상 이 앱으로 열기"
 }
 
-void BrowserTab::openSelection(bool inNewTab)
+void BrowserTab::openSelection(bool inNewWindow)
 {
     QModelIndexList idxs;
     for (const QModelIndex &i : view()->selectionModel()->selectedIndexes())
@@ -1086,10 +1088,11 @@ void BrowserTab::openSelection(bool inNewTab)
     for (const QModelIndex &i : idxs) {
         const QFileInfo fi(m_proxy->filePath(i));
         if (fi.isDir() && !util::isPackage(fi)) {
-            // The first folder opens here (unless asked for a tab); any others open in new tabs.
-            openIndex(i, inNewTab || navigated);
+            // The first folder opens here unless separate windows were requested; any others open
+            // in their own windows so the current view does not end on only the last selection.
+            openIndex(i, inNewWindow || navigated);
             navigated = true;
-        } else if (!inNewTab) { // files have no tab to open in
+        } else if (!inNewWindow) { // files are opened by their associated application
             openIndex(i, false);
         }
     }
@@ -1133,7 +1136,7 @@ void BrowserTab::applyFolderPrefs()
 {
     const QVariantMap m = folderStore().value(folderKey(m_path)).toMap();
     if (m.isEmpty())
-        return; // no remembered view: keep the tab's current one
+        return; // no remembered view: keep the browser's current one
     m_applyingPrefs = true;
     const Mode md = Mode(qBound(0, m.value(QStringLiteral("mode"), int(m_mode)).toInt(), 2));
     if (md != m_mode) {
@@ -1167,12 +1170,10 @@ void BrowserTab::setIconSize(int size, bool remember)
     const int lineH = m_gallery->fontMetrics().height() + 2;
     const QSize grid(m_iconSize + 48, m_iconSize + 16 + 14 + 2 * lineH);
     m_gallery->setGridSize(grid);
-    // In ScrollPerPixel mode Qt's automatic single step is one whole tile. A conventional wheel
-    // notch then applies wheelScrollLines() of those steps (normally three rows), which is much
-    // faster than the list view. Keep touchpad pixel deltas intact while making one wheel notch
-    // approximately one gallery row.
-    const int lines = qMax(1, QApplication::wheelScrollLines());
-    m_gallery->verticalScrollBar()->setSingleStep(qMax(1, grid.height() / lines));
+    // ScrollPerPixel otherwise derives its step from the whole tile. Use the same physical line
+    // scale as the list: a wheel notch remains the platform's configured number of text rows,
+    // while a touchpad's pixelDelta is still used directly by Qt.
+    m_gallery->verticalScrollBar()->setSingleStep(qMax(1, m_gallery->fontMetrics().height() + 6));
     if (remember)
         saveFolderPrefs();
 }

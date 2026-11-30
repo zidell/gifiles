@@ -340,10 +340,6 @@ Windows: Gifiles.exe の隣、Linux AppImage: --appimage-extract 後の squashfs
         <translation>ターミナルを広げる</translation>
     </message>
     <message>
-        <source>이 탭의 터미널에서 프로그램이 실행 중입니다. 탭을 닫으면 함께 종료됩니다.</source>
-        <translation>このタブのターミナルでプログラムが実行中です。タブを閉じると一緒に終了します。</translation>
-    </message>
-    <message>
         <source>%1개 항목</source>
         <translation>%1 項目</translation>
     </message>
@@ -1584,20 +1580,12 @@ command 内のプレースホルダは実行時に置き換えられます (各�
         <translation>新規ウインドウ</translation>
     </message>
     <message>
-        <source>새로운 탭</source>
-        <translation>新規タブ</translation>
-    </message>
-    <message>
         <source>다음으로 열기…</source>
         <translation>このアプリケーションで開く…</translation>
     </message>
     <message>
-        <source>새로운 탭에서 열기</source>
-        <translation>新規タブで開く</translation>
-    </message>
-    <message>
-        <source>탭 닫기</source>
-        <translation>タブを閉じる</translation>
+        <source>새로운 윈도우에서 열기</source>
+        <translation>新しいウインドウで開く</translation>
     </message>
     <message>
         <source>윈도우 닫기</source>
@@ -1748,16 +1736,8 @@ command 内のプレースホルダは実行時に置き換えられます (各�
         <translation>しまう</translation>
     </message>
     <message>
-        <source>모든 윈도우 합치기</source>
-        <translation>すべてのウインドウを結合</translation>
-    </message>
-    <message>
-        <source>다음 탭 보기</source>
-        <translation>次のタブを表示</translation>
-    </message>
-    <message>
-        <source>이전 탭 보기</source>
-        <translation>前のタブを表示</translation>
+        <source>컨텍스트 메뉴 새로운 윈도우에서 열기</source>
+        <translation>コンテキストメニュー 新しいウインドウで開く</translation>
     </message>
     <message>
         <source>전체 디스크 접근 권한…</source>
@@ -1868,44 +1848,16 @@ command 内のプレースホルダは実行時に置き換えられます (各�
         <translation>ターミナルのキー</translation>
     </message>
     <message>
+        <source>다음 터미널 탭</source>
+        <translation>次のターミナルタブ</translation>
+    </message>
+    <message>
+        <source>이전 터미널 탭</source>
+        <translation>前のターミナルタブ</translation>
+    </message>
+    <message>
         <source>터미널 탭 닫기</source>
         <translation>ターミナルのタブを閉じる</translation>
-    </message>
-    <message>
-        <source>파일 탭 1</source>
-        <translation>ファイルタブ 1</translation>
-    </message>
-    <message>
-        <source>파일 탭 2</source>
-        <translation>ファイルタブ 2</translation>
-    </message>
-    <message>
-        <source>파일 탭 3</source>
-        <translation>ファイルタブ 3</translation>
-    </message>
-    <message>
-        <source>파일 탭 4</source>
-        <translation>ファイルタブ 4</translation>
-    </message>
-    <message>
-        <source>파일 탭 5</source>
-        <translation>ファイルタブ 5</translation>
-    </message>
-    <message>
-        <source>파일 탭 6</source>
-        <translation>ファイルタブ 6</translation>
-    </message>
-    <message>
-        <source>파일 탭 7</source>
-        <translation>ファイルタブ 7</translation>
-    </message>
-    <message>
-        <source>파일 탭 8</source>
-        <translation>ファイルタブ 8</translation>
-    </message>
-    <message>
-        <source>파일 탭 9</source>
-        <translation>ファイルタブ 9</translation>
     </message>
     <message>
         <source>터미널 탭 1</source>
@@ -2010,10 +1962,6 @@ command 内のプレースホルダは実行時に置き換えられます (各�
     <message>
         <source>컨텍스트 메뉴 다음으로 열기</source>
         <translation>メニュー：このアプリケーションで開く</translation>
-    </message>
-    <message>
-        <source>컨텍스트 메뉴 새로운 탭에서 열기</source>
-        <translation>メニュー：新しいタブで開く</translation>
     </message>
     <message>
         <source>컨텍스트 메뉴 퀵 뷰어</source>
