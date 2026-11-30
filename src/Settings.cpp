@@ -114,11 +114,11 @@ const QList<Item> &items()
         {Settings::Stripes, Type::Bool, true, Gifiles::tr("목록 보기에서 줄마다 번갈아 배경색을 칠합니다.")},
         {Settings::ShowHidden, Type::Bool, false,
          Gifiles::tr("숨김 파일(이름이 점으로 시작하는 파일 등)을 보여 줍니다. 보기 메뉴의 '숨김 파일 보기'와 같습니다.")},
-        {Settings::IconSize, Type::Int, 96, Gifiles::tr("갤러리 보기의 아이콘 크기. 새로 여는 탭과 폴더에 쓰입니다."), {}, 32, 256,
+        {Settings::IconSize, Type::Int, 96, Gifiles::tr("갤러리 보기의 아이콘 크기. 폴더별로 기억하며 새 윈도우의 기본값으로 씁니다."), {}, 32, 256,
          QStringLiteral("px")},
 
         {Settings::FontSize, Type::Int, 0,
-         Gifiles::tr("목록·갤러리·컬럼 보기의 글꼴 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다."),
+         Gifiles::tr("Gifiles 전체 인터페이스 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다."),
          {}, 0, 32, QStringLiteral("pt")},
 
         {Settings::ThemeMode, Type::Choice, QStringLiteral("system"),

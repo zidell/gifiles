@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
 #include <QIcon>
 #include <QObject>
 #include <QMenu>
@@ -13,6 +14,7 @@ public:
     class ShortcutMenu : public QMenu {
     public:
         using QMenu::QMenu;
+        QSize sizeHint() const override;
     protected:
         void paintEvent(QPaintEvent *event) override;
     };
@@ -30,6 +32,11 @@ public:
 
     // Applies style, palette and stylesheet to the application; re-applies on appearance changes.
     void install();
+
+    // view.font_size is the application's UI scale. Pixels used by hand-drawn/fixed-size chrome
+    // follow the same ratio as the application font; 0 restores the captured system font.
+    static int scale(int pixels);
+    static int basePointSize();
 
     // name: "chevron-left", "list", "grid", "columns", "search", "plus", "sidebar", "preview",
     // "home", "apps", "desktop", "documents", "downloads", "pictures", "music", "movies",
@@ -69,6 +76,9 @@ signals:
 private:
     Theme() = default;
     void apply();
+    void applyUiFont();
     Colors m_c{};
     QColor m_systemAccent;
+    QFont m_baseFont;
+    qreal m_uiScale = 1.0;
 };

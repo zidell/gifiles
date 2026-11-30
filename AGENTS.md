@@ -283,8 +283,11 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   A click toggles 100% (magnifier cursor shows
   the direction; cursors are reset when the window hides — macOS kept the magnifier). The details
   line shows the resolution. No open/close animation.
-- **Text size:** ⌘+ / ⌘− / ⌘0 set the file views' font (`view.font_size`, 0 = system); list rows
-  scale with the font (24 px at the default size). Gallery icon size is ⌥⌘+ / ⌥⌘− and the slider.
+- **UI size:** ⌘+ / ⌘− / ⌘0 scale the application's font, stylesheet metrics and fixed chrome
+  (`view.font_size`, 0 = system); list rows are 24 px at the default size. With the terminal focused,
+  those keys still change only its own font. Gallery icon size is ⌥⌘+ / ⌥⌘− and the slider.
+  Gallery folder/file icons themselves fill that requested size; a native icon engine's 16 px
+  fallback is cropped to its visible pixels and enlarged, not left centered at list-icon size.
 - **Rename editor:** its text starts exactly where the name is drawn (`ItemDelegate::updateEditorGeometry`,
   `QLineEdit#renameEdit` has no padding), so nothing moves when editing starts or Return commits.
   `GIFILES_SNAPSHOT` also saves `*-rename.png` (and `terminal.png`, `folder-tree.png`) to measure it.

@@ -31,7 +31,7 @@ public:
     static constexpr const char *DefaultMode = "view/default_mode";           // "list" | "gallery" | "columns"
     static constexpr const char *ShowHidden = "view/show_hidden";             // bool
     static constexpr const char *IconSize = "view/icon_size";                 // gallery icon size, px
-    static constexpr const char *FontSize = "view/font_size";                 // file views, pt; 0 = system
+    static constexpr const char *FontSize = "view/font_size";                 // whole application UI, pt; 0 = system
     static constexpr const char *QuickLookScale = "preview/quick_look_scale"; // % of the natural size
     static constexpr const char *QuickLookDocScale = "preview/quick_look_doc_scale"; // % of the base window size and text
     static constexpr const char *MediaVolume = "preview/volume";              // audio/video volume, %

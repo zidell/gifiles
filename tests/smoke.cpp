@@ -2229,18 +2229,29 @@ private slots:
         QAbstractItemView *v = tab()->view();
         const int base = QApplication::font().pointSize();
         const int rowBefore = v->sizeHintForRow(0);
+        auto *toolbar = m_win->findChild<QWidget *>(QStringLiteral("mainToolbar"));
+        auto *sidebar = m_win->findChild<Sidebar *>(QStringLiteral("sidebar"));
+        QVERIFY(toolbar && sidebar);
+        const int toolbarBefore = toolbar->height();
+        const int sidebarRowBefore = sidebar->sizeHintForIndex(sidebar->model()->index(0, 0)).height();
         key(Qt::Key_Equal, Qt::ControlModifier); // ⌘+
+        QTRY_COMPARE(QApplication::font().pointSize(), base + 1);
         QTRY_COMPARE(v->font().pointSize(), base + 1);
+        QTRY_COMPARE(sidebar->font().pointSize(), base + 1);
         QCOMPARE(Settings::instance()->value(Settings::FontSize).toInt(), base + 1);
         key(Qt::Key_Equal, Qt::ControlModifier);
         key(Qt::Key_Equal, Qt::ControlModifier);
         QTRY_VERIFY(v->sizeHintForRow(0) > rowBefore); // rows grow with the text
+        QTRY_VERIFY(toolbar->height() > toolbarBefore); // fixed chrome follows the same scale
+        QTRY_VERIFY(sidebar->sizeHintForIndex(sidebar->model()->index(0, 0)).height() > sidebarRowBefore);
         key(Qt::Key_Minus, Qt::ControlModifier); // ⌘−
         QTRY_COMPARE(v->font().pointSize(), base + 2);
         key(Qt::Key_0, Qt::ControlModifier); // ⌘0: system size
+        QTRY_COMPARE(QApplication::font().pointSize(), base);
         QTRY_COMPARE(v->font().pointSize(), base);
         QCOMPARE(Settings::instance()->value(Settings::FontSize).toInt(), 0);
         QCOMPARE(v->sizeHintForRow(0), rowBefore);
+        QCOMPARE(toolbar->height(), toolbarBefore);
 
         // With the terminal focused the same keys size the terminal's text, not the list's.
         key(Qt::Key_J, Qt::ControlModifier);
@@ -2250,8 +2261,10 @@ private slots:
         QTRY_VERIFY(term->hasFocus());
         Settings *s = Settings::instance();
         const int termBase = s->value(Settings::TermFontSize).toInt();
+        const int appBase = QApplication::font().pointSize();
         key(Qt::Key_Equal, Qt::ControlModifier);
         QTRY_COMPARE(s->value(Settings::TermFontSize).toInt(), termBase + 1);
+        QCOMPARE(QApplication::font().pointSize(), appBase);
         key(Qt::Key_Minus, Qt::ControlModifier);
         key(Qt::Key_Minus, Qt::ControlModifier);
         QTRY_COMPARE(s->value(Settings::TermFontSize).toInt(), termBase - 1);
@@ -4089,6 +4102,48 @@ private slots:
         const int expected = scroll->singleStep() * qMax(1, QApplication::wheelScrollLines());
         QVERIFY(qAbs(scroll->value() - expected) <= 1);
         QVERIFY2(scroll->value() < rowHeight / 2, qPrintable(QStringLiteral("wheel=%1 row=%2").arg(scroll->value()).arg(rowHeight)));
+    }
+
+    void galleryIconPaintFillsRememberedSize()
+    {
+        const auto restore = qScopeGuard([this] {
+            tab()->setMode(BrowserTab::List, true);
+            tab()->navigate(m_tmp.path());
+            QDir(p("gallery-icon")).removeRecursively();
+        });
+        QVERIFY(QDir().mkpath(p("gallery-icon/folder")));
+        tab()->navigate(p("gallery-icon"));
+        tab()->setMode(BrowserTab::Gallery, true);
+        constexpr int chosen = 96;
+        tab()->setIconSize(chosen);
+        QTRY_COMPARE(tab()->itemCount(), 1);
+        auto *gallery = qobject_cast<QListView *>(tab()->view());
+        QVERIFY(gallery);
+        const QModelIndex index = gallery->model()->index(0, 0, gallery->rootIndex());
+        QVERIFY(index.isValid());
+
+        QStyleOptionViewItem option;
+        option.initFrom(gallery);
+        option.rect = QRect(QPoint(), gallery->gridSize());
+        option.decorationSize = gallery->iconSize();
+        option.state = QStyle::State_Enabled | QStyle::State_Active;
+        QImage image(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        gallery->itemDelegate()->paint(&painter, option, index);
+        painter.end();
+
+        QRect painted;
+        const int iconAreaBottom = qMin(image.height(), chosen + 24);
+        for (int y = 0; y < iconAreaBottom; ++y) {
+            const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+            for (int x = 0; x < image.width(); ++x)
+                if (qAlpha(line[x]) > 0)
+                    painted |= QRect(x, y, 1, 1);
+        }
+        QVERIFY2(painted.width() >= chosen * 3 / 5 && painted.height() >= chosen * 3 / 5,
+                 qPrintable(QStringLiteral("painted %1x%2 for %3 px zoom")
+                                .arg(painted.width()).arg(painted.height()).arg(chosen)));
     }
 
     // Terminal tabs dragged into another order keep each tab with its shell; a click on a tab of the

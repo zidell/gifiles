@@ -1,5 +1,6 @@
 #include "PathBar.h"
 #include "Shortcuts.h"
+#include "Theme.h"
 #include "Util.h"
 
 #include <QAbstractItemView>
@@ -19,7 +20,7 @@ PathBar::PathBar(QWidget *parent) : QWidget(parent)
     outer->setContentsMargins(0, 0, 0, 0);
     m_crumbs = new QWidget(this);
     m_crumbLayout = new QHBoxLayout(m_crumbs);
-    m_crumbLayout->setContentsMargins(4, 0, 4, 0);
+    m_crumbLayout->setContentsMargins(Theme::scale(4), 0, Theme::scale(4), 0);
     m_crumbLayout->setSpacing(0);
     m_edit = new QLineEdit(this);
     m_edit->setClearButtonEnabled(true);
@@ -28,7 +29,12 @@ PathBar::PathBar(QWidget *parent) : QWidget(parent)
     outer->addWidget(m_crumbs, 1);
     outer->addWidget(m_edit, 1);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    setMinimumWidth(120);
+    setMinimumWidth(Theme::scale(120));
+    connect(Theme::instance(), &Theme::changed, this, [this] {
+        setMinimumWidth(Theme::scale(120));
+        m_crumbLayout->setContentsMargins(Theme::scale(4), 0, Theme::scale(4), 0);
+        rebuild();
+    });
 }
 
 void PathBar::setPath(const QString &path)
@@ -68,7 +74,7 @@ void PathBar::rebuild()
         b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         b->setText(util::displayName(chain[i]));
         b->setIcon(util::folderIcon(chain[i]));
-        b->setIconSize(QSize(16, 16));
+        b->setIconSize(QSize(Theme::scale(16), Theme::scale(16)));
         b->setToolTip(QDir::toNativeSeparators(chain[i]));
         b->setFocusPolicy(Qt::NoFocus);
         const QString target = chain[i];

@@ -54,6 +54,7 @@ private:
     void createStatusBar();
     QToolButton *flatButton(QAction *action, const QString &glyph, QWidget *parent);
     void refreshIcons();
+    void applyUiScale();
     void updateToolbarInset();
     void showMessage(const QString &text, int ms);
     void showFileJobError(const QString &title, const QString &summary, const QStringList &details = {});
@@ -163,6 +164,7 @@ private:
     bool m_termOpen = false;
     void setTerminalHeight(int h);
     static constexpr int kTermHeaderHeight = 28;
+    static int termHeaderHeight();
     QAction *m_terminalAct = nullptr;
     QAction *m_terminalExpandAct = nullptr;
     Sidebar *m_sidebar;

@@ -741,14 +741,6 @@ false: no automatic checks. File &gt; Check for Updates… works either way.</tr
         <translation>Shows hidden files (names starting with a dot, etc.). Same as &apos;Show Hidden Files&apos; in the View menu.</translation>
     </message>
     <message>
-        <source>갤러리 보기의 아이콘 크기. 새로 여는 탭과 폴더에 쓰입니다.</source>
-        <translation>Icon size in Gallery view. Used for newly opened tabs and folders.</translation>
-    </message>
-    <message>
-        <source>목록·갤러리·컬럼 보기의 글꼴 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다.</source>
-        <translation>Font size of the List, Gallery and Columns views. 0 uses the system default size. Change with ⌘+ / ⌘− (Ctrl+ / Ctrl−), reset with ⌘0.</translation>
-    </message>
-    <message>
         <source>색 테마. &quot;system&quot; 시스템 설정 따르기, &quot;light&quot; 라이트, &quot;dark&quot; 다크.</source>
         <translation>Color theme. &quot;system&quot; follows System Settings, &quot;light&quot; Light, &quot;dark&quot; Dark.</translation>
     </message>
@@ -879,6 +871,14 @@ Desktop, Documents and Downloads are included only after you have opened them in
     <message>
         <source>cd {dir} &amp;&amp; f=&apos;압축 파일.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;압축 파일 $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</source>
         <translation>cd {dir} &amp;&amp; f=&apos;Archive.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;Archive $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</translation>
+    </message>
+    <message>
+        <source>갤러리 보기의 아이콘 크기. 폴더별로 기억하며 새 윈도우의 기본값으로 씁니다.</source>
+        <translation>Gallery icon size. Remembered for each folder and used as the default for new windows.</translation>
+    </message>
+    <message>
+        <source>Gifiles 전체 인터페이스 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다.</source>
+        <translation>Overall Gifiles interface size. 0 uses the system default. Change it with ⌘+ / ⌘− (Ctrl+ / Ctrl−) and reset it with ⌘0.</translation>
     </message>
     <message>
         <source>사용자가 창 크기를 정하기 전, 퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 시작할지. 화면의 90%를 넘으면 거기에 맞춥니다.

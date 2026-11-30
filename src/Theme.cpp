@@ -4,6 +4,7 @@
 #include <QTimer>
 
 #include <QApplication>
+#include <QFontInfo>
 #include <QMimeDatabase>
 #include <algorithm>
 #include <array>
@@ -16,6 +17,7 @@
 #include <QAbstractItemView>
 #include <QPainter>
 #include <QProxyStyle>
+#include <QRegularExpression>
 #include <QPalette>
 #include <QStyleFactory>
 #include <QStyleOptionMenuItem>
@@ -140,6 +142,26 @@ QString switchFile(bool on, const QColor &track, const QColor &knob)
 QString hex(const QColor &c)
 {
     return c.alpha() == 255 ? c.name() : QStringLiteral("rgba(%1,%2,%3,%4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alphaF(), 0, 'f', 3);
+}
+
+QString scaledPixels(const QString &source, qreal scale)
+{
+    if (qFuzzyCompare(scale, 1.0))
+        return source;
+    static const QRegularExpression pixels(QStringLiteral(R"((\d+(?:\.\d+)?)px)"));
+    QString out;
+    out.reserve(source.size());
+    qsizetype copied = 0;
+    auto matches = pixels.globalMatch(source);
+    while (matches.hasNext()) {
+        const QRegularExpressionMatch match = matches.next();
+        out += source.sliced(copied, match.capturedStart() - copied);
+        const qreal value = match.capturedView(1).toDouble();
+        out += QString::number(value > 0 ? qMax(1, qRound(value * scale)) : 0) + QStringLiteral("px");
+        copied = match.capturedEnd();
+    }
+    out += source.sliced(copied);
+    return out;
 }
 
 // Fusion, minus the dotted/outlined focus frame item views draw around the current row.
@@ -331,6 +353,28 @@ QLabel#title { font-size: 17px; font-weight: 600; }
 
 } // namespace
 
+QSize Theme::ShortcutMenu::sizeHint() const
+{
+    QSize hint = QMenu::sizeHint();
+    int required = 0;
+    for (QAction *action : actions()) {
+        if (action->isSeparator())
+            continue;
+        QStyleOptionMenuItem option;
+        initStyleOption(&option, action);
+        const int tab = option.text.indexOf(QLatin1Char('\t'));
+        const QString label = tab >= 0 ? option.text.left(tab) : option.text;
+        const QString shortcut = tab >= 0 ? option.text.mid(tab + 1) : QString();
+        int width = option.fontMetrics.horizontalAdvance(label);
+        if (!shortcut.isEmpty())
+            width += Theme::scale(18) + option.fontMetrics.horizontalAdvance(shortcut);
+        // Icon/check column, the QSS item padding, submenu arrow and the menu's outer padding.
+        required = qMax(required, width + Theme::scale(120));
+    }
+    hint.setWidth(qMax(hint.width(), required));
+    return hint;
+}
+
 void Theme::ShortcutMenu::paintEvent(QPaintEvent *event)
 {
     QMenu::paintEvent(event);
@@ -342,29 +386,34 @@ void Theme::ShortcutMenu::paintEvent(QPaintEvent *event)
             continue;
         const QRect row = actionGeometry(action);
         const qreal dpr = devicePixelRatioF();
-        auto render = [&](bool shortcut) {
+        auto renderBare = [&] {
             QImage image(row.size() * dpr, QImage::Format_ARGB32_Premultiplied);
             image.setDevicePixelRatio(dpr);
             image.fill(Theme::colors().menuBg);
             QStyleOptionMenuItem item(option);
             item.rect = QRect(QPoint(), row.size());
-            if (!shortcut)
-                item.text = item.text.left(item.text.indexOf(QLatin1Char('\t')) + 1);
+            item.text = item.text.left(item.text.indexOf(QLatin1Char('\t')) + 1);
             QPainter p(&image);
             p.setFont(font());
             style()->drawControl(QStyle::CE_MenuItem, &item, &p, this);
             return image;
         };
-        // Use the menu's complete style, including QSS, which bypasses the base proxy style.
-        QImage full = render(true), bare = render(false);
-        for (int y = 0; y < full.height(); ++y) {
-            auto *a = reinterpret_cast<QRgb *>(full.scanLine(y));
-            const auto *b = reinterpret_cast<const QRgb *>(bare.constScanLine(y));
-            for (int x = 0; x < full.width(); ++x)
-                a[x] = qRgba((qRed(a[x]) + qRed(b[x])) / 2, (qGreen(a[x]) + qGreen(b[x])) / 2,
-                             (qBlue(a[x]) + qBlue(b[x])) / 2, (qAlpha(a[x]) + qAlpha(b[x])) / 2);
+        // Fusion fixes the shortcut column near its default width, so a long translated label can
+        // overlap it after UI zoom. Draw the styled row without the shortcut, then place the
+        // half-opacity shortcut against the actual right edge ourselves.
+        QImage image = renderBare();
+        {
+            QPainter p(&image);
+            p.setFont(font());
+            QColor color = !(option.state & QStyle::State_Enabled) ? Theme::colors().tertiary
+                           : option.state & QStyle::State_Selected ? Theme::colors().selText
+                                                                   : Theme::colors().text;
+            color.setAlphaF(color.alphaF() * 0.5);
+            p.setPen(color);
+            p.drawText(QRect(QPoint(), row.size()).adjusted(0, 0, -Theme::scale(12), 0),
+                       Qt::AlignRight | Qt::AlignVCenter, option.text.mid(option.text.indexOf(QLatin1Char('\t')) + 1));
         }
-        painter.drawImage(row.topLeft(), full);
+        painter.drawImage(row.topLeft(), image);
     }
 }
 
@@ -383,19 +432,48 @@ void Theme::install()
 {
     // Grab the system accent before Fusion replaces the platform palette.
     m_systemAccent = QGuiApplication::palette().color(QPalette::Accent);
+    m_baseFont = QApplication::font();
     if (!m_systemAccent.isValid() || m_systemAccent == QColor(Qt::black))
         m_systemAccent = QColor(0x0A, 0x84, 0xFF);
+    applyUiFont();
     QApplication::setStyle(new FlatStyle(QStyleFactory::create(QStringLiteral("Fusion"))));
     apply();
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { apply(); });
     connect(Settings::instance(), &Settings::changed, this, [this](const QString &key) {
-        if (key == QLatin1String(Settings::ThemeMode))
+        if (key == QLatin1String(Settings::FontSize) || key.isEmpty()) {
+            applyUiFont();
+            apply();
+        } else if (key == QLatin1String(Settings::ThemeMode))
             apply();
         if (key == QLatin1String(Settings::FileColors) || key == QLatin1String(Settings::FolderColor) ||
             key == QLatin1String(Settings::BoldNames) || key == QLatin1String(Settings::UppercaseNames) ||
             key == QLatin1String(Settings::FileColorSelection) || key.isEmpty())
             QTimer::singleShot(0, this, repaintFileViews); // after fileColorTable() has dropped the old colors
     });
+}
+
+void Theme::applyUiFont()
+{
+    QFont font = m_baseFont;
+    const int requested = Settings::instance()->value(Settings::FontSize).toInt();
+    const qreal base = qMax<qreal>(1.0, QFontInfo(m_baseFont).pointSizeF());
+    if (requested > 0)
+        font.setPointSize(requested);
+    QApplication::setFont(font);
+    const qreal current = requested > 0 ? requested : base;
+    m_uiScale = current / base;
+}
+
+int Theme::scale(int pixels)
+{
+    if (pixels <= 0)
+        return 0;
+    return qMax(1, qRound(pixels * instance()->m_uiScale));
+}
+
+int Theme::basePointSize()
+{
+    return qMax(1, QFontInfo(instance()->m_baseFont).pointSize());
 }
 
 void Theme::apply()
@@ -528,7 +606,7 @@ void Theme::apply()
     qss.replace(QStringLiteral("{tabCloseHover}"), glyphFile(QStringLiteral("close-small"), c.text));
     qss.replace(QStringLiteral("{switchOn}"), switchFile(true, c.accent, Qt::white));
     qss.replace(QStringLiteral("{switchOff}"), switchFile(false, dark ? QColor(255, 255, 255, 40) : QColor(0, 0, 0, 30), Qt::white));
-    qApp->setStyleSheet(qss);
+    qApp->setStyleSheet(scaledPixels(qss, m_uiScale));
     emit changed();
 }
 

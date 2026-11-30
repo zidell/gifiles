@@ -740,14 +740,6 @@ false 时不自动检查。“文件”菜单中的“检查更新…”随时�
         <translation>显示隐藏文件（名称以点开头的文件等）。与显示菜单中的 &apos;显示隐藏文件&apos; 相同。</translation>
     </message>
     <message>
-        <source>갤러리 보기의 아이콘 크기. 새로 여는 탭과 폴더에 쓰입니다.</source>
-        <translation>画廊显示的图标大小。用于新打开的标签页和文件夹。</translation>
-    </message>
-    <message>
-        <source>목록·갤러리·컬럼 보기의 글꼴 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다.</source>
-        <translation>列表·画廊·分栏显示的字体大小。0 表示系统默认大小。用 ⌘+ / ⌘−（Ctrl+ / Ctrl−）更改，用 ⌘0 恢复。</translation>
-    </message>
-    <message>
         <source>색 테마. &quot;system&quot; 시스템 설정 따르기, &quot;light&quot; 라이트, &quot;dark&quot; 다크.</source>
         <translation>颜色主题。&quot;system&quot; 跟随系统设置，&quot;light&quot; 浅色，&quot;dark&quot; 深色。</translation>
     </message>
@@ -878,6 +870,14 @@ color 中写 &quot;#RRGGBB&quot; 颜色。扩展名不区分大小写,不写开�
     <message>
         <source>cd {dir} &amp;&amp; f=&apos;압축 파일.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;압축 파일 $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</source>
         <translation>cd {dir} &amp;&amp; f=&apos;归档.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;归档 $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</translation>
+    </message>
+    <message>
+        <source>갤러리 보기의 아이콘 크기. 폴더별로 기억하며 새 윈도우의 기본값으로 씁니다.</source>
+        <translation>画廊视图的图标大小。按文件夹分别记忆，并用作新窗口的默认值。</translation>
+    </message>
+    <message>
+        <source>Gifiles 전체 인터페이스 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다.</source>
+        <translation>Gifiles 整体界面大小。设为 0 时使用系统默认大小。可用 ⌘+ / ⌘−（Ctrl+ / Ctrl−）更改，用 ⌘0 恢复。</translation>
     </message>
     <message>
         <source>사용자가 창 크기를 정하기 전, 퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 시작할지. 화면의 90%를 넘으면 거기에 맞춥니다.

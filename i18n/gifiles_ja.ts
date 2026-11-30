@@ -740,14 +740,6 @@ false なら確認もしません。ファイルメニューの「アップデ�
         <translation>不可視ファイル(名前がピリオドで始まるファイルなど)を表示します。表示メニューの「不可視ファイルを表示」と同じです。</translation>
     </message>
     <message>
-        <source>갤러리 보기의 아이콘 크기. 새로 여는 탭과 폴더에 쓰입니다.</source>
-        <translation>ギャラリー表示のアイコンサイズ。新しく開くタブとフォルダに使われます。</translation>
-    </message>
-    <message>
-        <source>목록·갤러리·컬럼 보기의 글꼴 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다.</source>
-        <translation>リスト・ギャラリー・カラム表示のフォントサイズ。0 の場合はシステムのデフォルトサイズ。⌘+ / ⌘− (Ctrl+ / Ctrl−)で変更し、⌘0 で元に戻します。</translation>
-    </message>
-    <message>
         <source>색 테마. &quot;system&quot; 시스템 설정 따르기, &quot;light&quot; 라이트, &quot;dark&quot; 다크.</source>
         <translation>カラーテーマ。&quot;system&quot; システム設定に従う、&quot;light&quot; ライト、&quot;dark&quot; ダーク。</translation>
     </message>
@@ -878,6 +870,14 @@ color に &quot;#RRGGBB&quot; の色を書きます。拡張子は大文字小�
     <message>
         <source>cd {dir} &amp;&amp; f=&apos;압축 파일.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;압축 파일 $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</source>
         <translation>cd {dir} &amp;&amp; f=&apos;アーカイブ.zip&apos; &amp;&amp; n=2 &amp;&amp; while [ -e &quot;$f&quot; ]; do f=&quot;アーカイブ $n.zip&quot;; n=$((n+1)); done &amp;&amp; zip -r -y -q &quot;$f&quot; {names}</translation>
+    </message>
+    <message>
+        <source>갤러리 보기의 아이콘 크기. 폴더별로 기억하며 새 윈도우의 기본값으로 씁니다.</source>
+        <translation>ギャラリー表示のアイコンサイズ。フォルダごとに記憶し、新しいウインドウのデフォルト値として使用します。</translation>
+    </message>
+    <message>
+        <source>Gifiles 전체 인터페이스 크기. 0이면 시스템 기본 크기. ⌘+ / ⌘− (Ctrl+ / Ctrl−)로 바꾸고 ⌘0으로 되돌립니다.</source>
+        <translation>Gifilesのインターフェイス全体のサイズ。0の場合はシステムのデフォルトサイズを使用します。⌘+ / ⌘−（Ctrl+ / Ctrl−）で変更し、⌘0で元に戻します。</translation>
     </message>
     <message>
         <source>사용자가 창 크기를 정하기 전, 퀵 뷰어(Space)에서 이미지·영상을 원본 크기의 몇 %로 시작할지. 화면의 90%를 넘으면 거기에 맞춥니다.

@@ -530,7 +530,7 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
                 page->setFocus();
         });
     });
-    m_termPanel->setMinimumHeight(kTermHeaderHeight); // the splitter may shrink it to the bar
+    m_termPanel->setMinimumHeight(termHeaderHeight()); // the splitter may shrink it to the bar
     m_vsplit->addWidget(m_termPanel); // starts folded: just the bar
     // Dragging the edge of a folded terminal up unfolds it at that height; dragging an open one
     // down to the bar folds it.
@@ -538,9 +538,9 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
         if (m_termExpanded)
             return;
         const int h = m_vsplit->sizes().value(1);
-        if (!m_terminalAct->isChecked() && h > kTermHeaderHeight + 12)
+        if (!m_terminalAct->isChecked() && h > termHeaderHeight() + Theme::scale(12))
             setTerminalVisible(true, true);
-        else if (m_terminalAct->isChecked() && h <= kTermHeaderHeight + 4)
+        else if (m_terminalAct->isChecked() && h <= termHeaderHeight() + Theme::scale(4))
             setTerminalVisible(false);
     });
     m_vsplit->setStretchFactor(0, 1);
@@ -569,8 +569,12 @@ MainWindow::MainWindow(const QStringList &tabPaths, QWidget *parent) : QMainWind
     setWindowFlag(Qt::NoTitleBarBackgroundHint);
 #endif
     updateToolbarInset();
+    applyUiScale();
     refreshIcons();
-    connect(Theme::instance(), &Theme::changed, this, &MainWindow::refreshIcons);
+    connect(Theme::instance(), &Theme::changed, this, [this] {
+        applyUiScale();
+        refreshIcons();
+    });
 
     connect(m_sidebar, &Sidebar::rightPressed, this, [this] { tab()->focusView(); });
     connect(m_sidebar, &Sidebar::placeActivated, this, [this](const QString &p) {
@@ -742,7 +746,7 @@ void MainWindow::createActions()
         else if (terminalPage())
             terminalPage()->setFocus();
     });
-    // ⌘+ / ⌘− / ⌘0: the file views' text size (config.toml view.font_size, 0 = system size);
+    // ⌘+ / ⌘− / ⌘0: the whole UI's size (config.toml view.font_size, 0 = system size);
     // with the terminal focused, the terminal's (terminal.font_size, 9–24, ⌘0 = its default).
     auto fontStep = [this](int by) {
         Settings *s = Settings::instance();
@@ -754,7 +758,7 @@ void MainWindow::createActions()
             return;
         }
         const int cur = s->value(Settings::FontSize).toInt();
-        const int base = cur > 0 ? cur : QApplication::font().pointSize();
+        const int base = cur > 0 ? cur : Theme::basePointSize();
         s->setValue(Settings::FontSize, by == 0 ? 0 : qBound(9, base + by, 32));
     };
     m_fontBiggerAct = act(QStringLiteral("글꼴 크게"), [fontStep] { fontStep(1); });
@@ -967,11 +971,12 @@ void MainWindow::refreshIcons()
         if (!button)
             continue;
         if (QAction *a = button->defaultAction())
-            a->setIcon(Theme::icon(glyph));
+            a->setIcon(Theme::icon(glyph, {}, Theme::scale(18)));
         else
-            button->setIcon(Theme::icon(glyph));
+            button->setIcon(Theme::icon(glyph, {}, Theme::scale(18)));
+        button->setIconSize(QSize(Theme::scale(18), Theme::scale(18)));
     }
-    m_searchIcon->setIcon(Theme::icon(QStringLiteral("search"), Theme::colors().secondary, 16));
+    m_searchIcon->setIcon(Theme::icon(QStringLiteral("search"), Theme::colors().secondary, Theme::scale(16)));
     // Menu icons (context menu and menu bar).
     const QList<QPair<QAction *, const char *>> menuIcons = {
         {m_openAct, "open"}, {m_openWithAct, "window"}, {m_openWindowAct, "window"}, {m_quickLookAct, "eye"},
@@ -987,16 +992,49 @@ void MainWindow::refreshIcons()
             onToolbar << button->defaultAction();
     for (const auto &[a, glyph] : menuIcons) {
         if (!onToolbar.contains(a))
-            a->setIcon(Theme::icon(QString::fromLatin1(glyph), {}, 16));
+            a->setIcon(Theme::icon(QString::fromLatin1(glyph), {}, Theme::scale(16)));
         a->setIconVisibleInMenu(true);
     }
+}
+
+int MainWindow::termHeaderHeight()
+{
+    return Theme::scale(kTermHeaderHeight);
+}
+
+void MainWindow::applyUiScale()
+{
+    const int titleHeight = Theme::scale(kTitleBarHeight);
+    m_sidebarTop->setFixedHeight(titleHeight);
+    m_toolbar->setFixedHeight(titleHeight);
+    m_termHeader->setFixedHeight(termHeaderHeight());
+    m_termPanel->setMinimumHeight(termHeaderHeight());
+    m_statusStrip->setFixedHeight(Theme::scale(28));
+    m_search->setFixedSize(Theme::scale(210), Theme::scale(30));
+    m_iconSlider->setFixedWidth(Theme::scale(110));
+    if (auto *segmented = m_toolbar->findChild<QWidget *>(QStringLiteral("segmented")))
+        segmented->setFixedHeight(Theme::scale(32));
+
+    if (auto *layout = qobject_cast<QHBoxLayout *>(m_toolbar->layout())) {
+        layout->setContentsMargins(Theme::scale(10), 0, Theme::scale(12), 0);
+        layout->setSpacing(Theme::scale(4));
+    }
+    if (auto *layout = qobject_cast<QHBoxLayout *>(m_termHeader->layout()))
+        layout->setContentsMargins(Theme::scale(12), 0, Theme::scale(6), 0);
+    if (auto *layout = qobject_cast<QHBoxLayout *>(m_statusStrip->layout())) {
+        layout->setContentsMargins(Theme::scale(12), 0, Theme::scale(12), 0);
+        layout->setSpacing(Theme::scale(8));
+    }
+    updateToolbarInset();
+    if (!m_termOpen && !m_termExpanded)
+        setTerminalHeight(termHeaderHeight());
 }
 
 void MainWindow::updateToolbarInset()
 {
 #ifdef Q_OS_MACOS
     // With the sidebar hidden the traffic lights sit over the toolbar.
-    m_toolbarInset->setFixedWidth(m_showSidebar->isChecked() ? 0 : 70);
+    m_toolbarInset->setFixedWidth(m_showSidebar->isChecked() ? 0 : Theme::scale(70));
 #endif
 }
 
@@ -1640,7 +1678,8 @@ void MainWindow::setTerminalExpanded(bool expanded)
         m_termExpanded = false;
         m_vsplit->widget(0)->show();
         const int total = m_vsplit->sizes().value(0) + m_vsplit->sizes().value(1);
-        setTerminalHeight(qBound(kTermHeaderHeight + 40, m_termHeight, qMax(kTermHeaderHeight + 40, total - 120)));
+        setTerminalHeight(qBound(termHeaderHeight() + Theme::scale(40), m_termHeight,
+                                 qMax(termHeaderHeight() + Theme::scale(40), total - Theme::scale(120))));
     }
     const QString glyph = expanded ? QStringLiteral("shrink") : QStringLiteral("expand");
     m_termExpand->setToolTip(expanded ? Gifiles::tr("터미널 원래 높이로") : Gifiles::tr("터미널 전체 펼치기"));
@@ -1681,7 +1720,7 @@ void MainWindow::setTerminalVisible(bool visible, bool keepHeight, bool takeFocu
             m_termHeight = h; // a drag down to the bar doesn't count
         const bool hadFocus = terminalHasFocus();
         m_termStacks->hide();
-        setTerminalHeight(kTermHeaderHeight);
+        setTerminalHeight(termHeaderHeight());
         if (takeFocus || hadFocus)
             tab()->focusView();
         return;
@@ -2686,14 +2725,14 @@ void MainWindow::restoreState(const QVariantMap &s)
     m_vsplit->restoreState(s.value(QStringLiteral("vsplit")).toByteArray());
     m_termHeight = s.value(QStringLiteral("terminalHeight"), 0).toInt();
     if (!s.value(QStringLiteral("terminal"), false).toBool())
-        setTerminalHeight(kTermHeaderHeight);
+        setTerminalHeight(termHeaderHeight());
     else if (Settings::instance()->value(Settings::TermApp).toString() == QLatin1String("internal"))
         QTimer::singleShot(0, this, [this, expanded = s.value(QStringLiteral("terminalExpanded"), false).toBool()] {
             setTerminalVisible(true);
             setTerminalExpanded(expanded);
         });
     else
-        setTerminalHeight(kTermHeaderHeight);
+        setTerminalHeight(termHeaderHeight());
     updateNav();
     updateStatus();
 }

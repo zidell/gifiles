@@ -95,7 +95,7 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &o, const QModelIndex &idx) const override
     {
         const bool title = !idx.parent().isValid();
-        return QSize(o.rect.width(), title ? (idx.row() == 0 ? 26 : 34) : 28);
+        return QSize(o.rect.width(), Theme::scale(title ? (idx.row() == 0 ? 26 : 34) : 28));
     }
 
     void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &idx) const override
@@ -104,22 +104,24 @@ public:
         p->save();
         p->setRenderHint(QPainter::Antialiasing);
         QRect r = o.rect;
-        r.setLeft(4); // ignore tree indentation: rows span the whole sidebar
+        r.setLeft(Theme::scale(4)); // ignore tree indentation: rows span the whole sidebar
         if (!idx.parent().isValid()) {
             QFont f = o.font;
             f.setPointSizeF(f.pointSizeF() * 0.85);
             f.setWeight(QFont::DemiBold);
             p->setFont(f);
             p->setPen(c.secondary);
-            const QRect text = r.adjusted(8, 0, -4, -4);
+            const QRect text = r.adjusted(Theme::scale(8), 0, -Theme::scale(4), -Theme::scale(4));
             p->drawText(text, Qt::AlignLeft | Qt::AlignBottom, idx.data().toString());
             // Folds with one click: ⌄ open, › folded, at the row's right end as in Finder.
             const auto *tree = qobject_cast<const QTreeView *>(parent());
             const bool open = tree && tree->isExpanded(idx);
             const int h = QFontMetrics(f).height();
-            const QRect chev(r.right() - 8 - 16, text.bottom() - h + (h - 16) / 2 + 1, 16, 16);
+            const int iconSize = Theme::scale(16);
+            const QRect chev(r.right() - Theme::scale(8) - iconSize,
+                             text.bottom() - h + (h - iconSize) / 2 + Theme::scale(1), iconSize, iconSize);
             p->setOpacity(0.5); // quieter than the title
-            Theme::icon(open ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right"), c.secondary, 16)
+            Theme::icon(open ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right"), c.secondary, iconSize)
                 .paint(p, chev);
             p->restore();
             return;
@@ -130,14 +132,16 @@ public:
         const bool hover = o.state & QStyle::State_MouseOver;
         if (selected || focused || hover) {
             QPainterPath path;
-            path.addRoundedRect(QRectF(r).adjusted(0, 1, 0, -1), 7, 7);
+            path.addRoundedRect(QRectF(r).adjusted(0, Theme::scale(1), 0, -Theme::scale(1)),
+                                Theme::scale(7), Theme::scale(7));
             p->fillPath(path, selected ? c.selection : c.hover);
         }
         const QIcon icon = idx.data(Qt::DecorationRole).value<QIcon>();
-        const QRect ir(r.left() + 8, r.center().y() - 9, 18, 18);
+        const int iconSize = Theme::scale(18);
+        const QRect ir(r.left() + Theme::scale(8), r.center().y() - iconSize / 2, iconSize, iconSize);
         icon.paint(p, ir, Qt::AlignCenter, selected ? QIcon::Selected : QIcon::Normal); // white like the label
         p->setPen(selected ? c.selText : c.text);
-        const QRect tr = r.adjusted(34, 0, -6, 0);
+        const QRect tr = r.adjusted(Theme::scale(34), 0, -Theme::scale(6), 0);
         p->drawText(tr, Qt::AlignVCenter | Qt::AlignLeft,
                     o.fontMetrics.elidedText(idx.data().toString(), Qt::ElideMiddle, tr.width()));
         p->restore();
@@ -153,17 +157,21 @@ Sidebar::Sidebar(QWidget *parent) : QTreeWidget(parent)
     setHeaderHidden(true);
     setRootIsDecorated(false);
     setIndentation(0);
-    setMinimumWidth(170);
+    setMinimumWidth(Theme::scale(170));
     setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     setFrameShape(QFrame::NoFrame);
     setAcceptDrops(true);
     setDragDropMode(QAbstractItemView::DropOnly);
-    setIconSize(QSize(18, 18));
+    setIconSize(QSize(Theme::scale(18), Theme::scale(18)));
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_MacShowFocusRect, false);
     rebuild();
     connect(this, &QTreeWidget::itemSelectionChanged, this, [this] { setCurrentPath(m_current); });
-    connect(Theme::instance(), &Theme::changed, this, &Sidebar::rebuild);
+    connect(Theme::instance(), &Theme::changed, this, [this] {
+        setMinimumWidth(Theme::scale(170));
+        setIconSize(QSize(Theme::scale(18), Theme::scale(18)));
+        rebuild();
+    });
     connect(this, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *it) {
         const QString p = it->data(0, PathRole).toString();
         if (!p.isEmpty())
@@ -253,7 +261,7 @@ QTreeWidgetItem *Sidebar::addPlace(QTreeWidgetItem *section, const QString &path
     const bool volume = section == m_locations;
     it->setText(0, !label.isEmpty() ? label : look.second);
     it->setIcon(0, Theme::icon(volume ? QStringLiteral("drive") : look.first,
-                               volume ? Theme::colors().secondary : Theme::colors().accent));
+                               volume ? Theme::colors().secondary : Theme::colors().accent, Theme::scale(18)));
     it->setData(0, PathRole, path);
     it->setToolTip(0, QDir::toNativeSeparators(path));
     it->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDropEnabled);

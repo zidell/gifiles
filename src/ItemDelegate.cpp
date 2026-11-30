@@ -9,6 +9,7 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QCache>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPainter>
@@ -20,11 +21,6 @@
 
 namespace {
 constexpr int kRowHeight = 24;
-int defaultLineHeight() // the row height's reference: the app font's line, read once the app exists
-{
-    static const int h = qMax(1, QFontMetrics(QApplication::font()).height());
-    return h;
-}
 constexpr int kTilePad = 8;
 
 // Splits a name into at most two lines for gallery tiles; the second line is middle-elided.
@@ -43,6 +39,34 @@ QStringList twoLines(const QString &text, const QFont &font, int width)
     const int n = line.textLength();
     layout.endLayout();
     return {text.left(n).trimmed(), fm.elidedText(text.mid(n), Qt::ElideMiddle, width)};
+}
+
+QPixmap visibleIcon(const QIcon &icon, const QSize &size, qreal dpr)
+{
+    static QCache<QString, QPixmap> cache(32 * 1024); // cost is KiB; bounded across large folders
+    const QString key = QStringLiteral("%1/%2x%3@%4")
+                            .arg(icon.cacheKey()).arg(size.width()).arg(size.height()).arg(dpr, 0, 'f', 2);
+    if (const QPixmap *cached = cache.object(key))
+        return *cached;
+    const QSize available = icon.actualSize(size, QIcon::Normal);
+    const QPixmap pixmap = icon.pixmap(available, dpr, QIcon::Normal);
+    const QImage image = pixmap.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QRect visible;
+    for (int y = 0; y < image.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x)
+            if (qAlpha(line[x]) > 0)
+                visible |= QRect(x, y, 1, 1);
+    }
+    if (visible.isEmpty())
+        return {};
+    // The cropped pixels are deliberately fitted below, so use physical pixels as the source and
+    // let the destination painter provide the target screen density.
+    QPixmap cropped = QPixmap::fromImage(image.copy(visible));
+    cropped.setDevicePixelRatio(1.0);
+    const int cost = qMax(1, cropped.width() * cropped.height() * 4 / 1024);
+    cache.insert(key, new QPixmap(cropped), cost);
+    return cropped;
 }
 } // namespace
 
@@ -83,19 +107,20 @@ void ItemDelegate::initStyleOption(QStyleOptionViewItem *option, const QModelInd
 QSize ItemDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const
 {
     if (m_kind == Gallery) {
-        const int s = option.decorationSize.width();
-        return QSize(s + 2 * kTilePad + 24, s + 2 * kTilePad + 8 + 2 * option.fontMetrics.height() + 10);
+        const int s = m_galleryIconSize;
+        return QSize(s + 2 * Theme::scale(kTilePad) + Theme::scale(24),
+                     s + 2 * Theme::scale(kTilePad) + Theme::scale(8) + 2 * option.fontMetrics.height() + Theme::scale(10));
     }
     QSize sz = QStyledItemDelegate::sizeHint(option, index);
     // 24 px at the default size; grows and shrinks with the views' font (⌘+ / ⌘−).
-    sz.setHeight(qMax(sz.height(), qMax(kRowHeight * option.fontMetrics.height() / defaultLineHeight(), option.fontMetrics.height() + 6)));
+    sz.setHeight(qMax(sz.height(), qMax(Theme::scale(kRowHeight), option.fontMetrics.height() + Theme::scale(6))));
     return sz;
 }
 
 QRect ItemDelegate::tileRect(const QStyleOptionViewItem &opt) const
 {
-    const int s = opt.decorationSize.width() + 2 * kTilePad;
-    return QRect(opt.rect.center().x() - s / 2, opt.rect.top() + 4, s, s);
+    const int s = m_galleryIconSize + 2 * Theme::scale(kTilePad);
+    return QRect(opt.rect.center().x() - s / 2, opt.rect.top() + Theme::scale(4), s, s);
 }
 
 void ItemDelegate::paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const
@@ -212,7 +237,7 @@ void ItemDelegate::paintTile(QPainter *p, const QStyleOptionViewItem &opt, const
         bg.addRoundedRect(QRectF(tile), 10, 10);
         p->fillPath(bg, selected ? c.selInactive : c.hover);
     }
-    const int s = opt.decorationSize.width();
+    const int s = m_galleryIconSize;
     const QRect iconRect(tile.center().x() - s / 2 + 1, tile.center().y() - s / 2 + 1, s, s);
     const QPixmap thumb = thumbnail(index);
     if (!thumb.isNull()) {
@@ -228,7 +253,20 @@ void ItemDelegate::paintTile(QPainter *p, const QStyleOptionViewItem &opt, const
         p->setPen(QPen(c.separator, 1));
         p->drawPath(clip);
     } else {
-        opt.icon.paint(p, iconRect, Qt::AlignCenter, QIcon::Normal);
+        // QFileIconProvider commonly supplies only a 16/18 px pixmap. QIcon::paint() keeps that
+        // native size centered in a larger rect, which made 96 px gallery icons look like list
+        // glyphs. Draw into the requested gallery square explicitly; scalable/native engines still
+        // provide their best pixmap, and small fallbacks are enlarged instead of staying tiny.
+        const qreal dpr = p->device() ? p->device()->devicePixelRatioF() : 1.0;
+        const QPixmap icon = visibleIcon(opt.icon, iconRect.size(), dpr);
+        if (!icon.isNull()) {
+            const int pad = qMax(2, qRound(s * 0.06));
+            const QRectF availableRect = QRectF(iconRect.adjusted(pad, pad, -pad, -pad));
+            QSizeF fitted = QSizeF(icon.size()).scaled(availableRect.size(), Qt::KeepAspectRatio);
+            QRectF target(QPointF(), fitted);
+            target.moveCenter(availableRect.center());
+            p->drawPixmap(target, icon, QRectF(icon.rect()));
+        }
     }
 
     // Name: up to two centered lines; selected names sit on an accent pill like Finder.

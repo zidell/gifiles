@@ -18,6 +18,7 @@ public:
 
     void paint(QPainter *p, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
+    void setGalleryIconSize(int size) { m_galleryIconSize = size; }
     QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override;
@@ -50,6 +51,7 @@ private:
 
     FileProxy *m_proxy;
     Kind m_kind;
+    int m_galleryIconSize = 96;
     struct LostEdit {
         QString path, text;
         QElapsedTimer at;

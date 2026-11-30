@@ -548,31 +548,55 @@ private slots:
             QStyleOptionMenuItem item;
             menu.initStyleOption(&item, action);
             const QRect row = menu.actionGeometry(action);
-            auto render = [&](bool shortcut) {
+            auto renderBare = [&] {
                 QImage result(row.size(), QImage::Format_ARGB32_Premultiplied);
                 result.fill(Theme::colors().menuBg);
                 QPainter painter(&result);
                 painter.setFont(menu.font());
                 QStyleOptionMenuItem option(item);
                 option.rect = QRect(QPoint(), row.size());
-                if (!shortcut)
-                    option.text = option.text.left(option.text.indexOf(QLatin1Char('\t')) + 1);
+                option.text = option.text.left(option.text.indexOf(QLatin1Char('\t')) + 1);
                 menu.style()->drawControl(QStyle::CE_MenuItem, &option, &painter, &menu);
                 return result;
             };
-            const QImage full = render(true), bare = render(false);
+            QImage expected = renderBare();
+            {
+                QPainter painter(&expected);
+                painter.setFont(menu.font());
+                QColor color = selected ? Theme::colors().selText : Theme::colors().text;
+                color.setAlphaF(color.alphaF() * 0.5);
+                painter.setPen(color);
+                painter.drawText(QRect(QPoint(), row.size()).adjusted(0, 0, -Theme::scale(12), 0),
+                                 Qt::AlignRight | Qt::AlignVCenter, item.text.mid(item.text.indexOf(QLatin1Char('\t')) + 1));
+            }
             const QImage actual = menu.grab(row).toImage();
             int shortcutPixels = 0;
-            for (int y = 0; y < full.height(); ++y)
-                for (int x = 0; x < full.width(); ++x) {
-                    const QRgb a = full.pixel(x, y), b = bare.pixel(x, y);
-                    const QRgb expected = qRgba((qRed(a) + qRed(b)) / 2, (qGreen(a) + qGreen(b)) / 2,
-                                                (qBlue(a) + qBlue(b)) / 2, (qAlpha(a) + qAlpha(b)) / 2);
-                    QCOMPARE(actual.pixel(x, y), expected);
-                    shortcutPixels += a != b;
+            const QImage bare = renderBare();
+            for (int y = 0; y < expected.height(); ++y)
+                for (int x = 0; x < expected.width(); ++x) {
+                    QCOMPARE(actual.pixel(x, y), expected.pixel(x, y));
+                    shortcutPixels += expected.pixel(x, y) != bare.pixel(x, y);
                 }
             QVERIFY(shortcutPixels > 20);
         }
+    }
+
+    void shortcutMenuLeavesRoomBetweenLabelAndShortcut()
+    {
+        class Menu : public Theme::ShortcutMenu {
+        public:
+            using QMenu::initStyleOption;
+        } menu;
+        QAction *action = menu.addAction(QStringLiteral("새로운 윈도우에서 열기 (E)"));
+        action->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+O")));
+        menu.ensurePolished();
+        QStyleOptionMenuItem option;
+        menu.initStyleOption(&option, action);
+        const int tab = option.text.indexOf(QLatin1Char('\t'));
+        QVERIFY(tab > 0);
+        const int textWidth = option.fontMetrics.horizontalAdvance(option.text.left(tab));
+        const int shortcutWidth = option.fontMetrics.horizontalAdvance(option.text.mid(tab + 1));
+        QVERIFY(menu.sizeHint().width() >= textWidth + shortcutWidth + Theme::scale(138));
     }
 
     void previewFontSizesPerKind()

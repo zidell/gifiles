@@ -419,7 +419,7 @@ BrowserTab::BrowserTab(const QString &path, Mode mode, bool showHidden, QWidget 
     m_columns->setPreviewWidget(m_columnPreview);
     cols->onColumn = [this](QAbstractItemView *v) { attachView(v); };
 
-    // The views' text size (⌘+ / ⌘−); rows and tiles follow the font's height.
+    // The views follow the application UI size (⌘+ / ⌘−); macOS keeps its lighter file-name weight.
     auto applyFont = [this] {
         QFont f = QApplication::font();
         if (const int pt = Settings::instance()->value(Settings::FontSize).toInt(); pt > 0)
@@ -1166,6 +1166,7 @@ void BrowserTab::saveFolderPrefs()
 void BrowserTab::setIconSize(int size, bool remember)
 {
     m_iconSize = qBound(32, size, 256);
+    m_galleryDelegate->setGalleryIconSize(m_iconSize);
     m_gallery->setIconSize(QSize(m_iconSize, m_iconSize));
     const int lineH = m_gallery->fontMetrics().height() + 2;
     const QSize grid(m_iconSize + 48, m_iconSize + 16 + 14 + 2 * lineH);
@@ -1174,6 +1175,7 @@ void BrowserTab::setIconSize(int size, bool remember)
     // scale as the list: a wheel notch remains the platform's configured number of text rows,
     // while a touchpad's pixelDelta is still used directly by Qt.
     m_gallery->verticalScrollBar()->setSingleStep(qMax(1, m_gallery->fontMetrics().height() + 6));
+    m_gallery->doItemsLayout();
     if (remember)
         saveFolderPrefs();
 }
