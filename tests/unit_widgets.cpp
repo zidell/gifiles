@@ -845,8 +845,8 @@ private slots:
         auto *player = pw.findChild<QMediaPlayer *>();
         QVERIFY(video && cover && player);
         QVERIFY(cover->isVisible());
-        QVERIFY(!video->isVisible());
-        const QImage loading = cover->grab().toImage();
+        QVERIFY(video->isVisible()); // keep AVFoundation decoding while the spinner is up
+        const QImage loading = video->videoSink()->videoFrame().toImage();
         QCOMPARE(loading.pixelColor(0, 0), QColor(Qt::black));
         if (const QString shot = qEnvironmentVariable("GIFILES_TEST_PREVIEW_SNAPSHOT"); !shot.isEmpty())
             QVERIFY(loading.save(shot));
@@ -856,7 +856,7 @@ private slots:
             QSKIP("media backend did not load offscreen");
         // A real decoded frame is required; metadata alone must not uncover the surface.
         QVideoFrame frame(QImage(320, 180, QImage::Format_RGB32));
-        video->videoSink()->setVideoFrame(frame);
+        player->videoSink()->setVideoFrame(frame);
         QVERIFY(!cover->isVisible());
         QVERIFY(video->isVisible());
         pw.setPath(p("loading-next.txt"));
@@ -1093,7 +1093,8 @@ private slots:
         pw.setPath(p("other.txt"));
         qint64 firstShown = -1;
         connect(video->videoSink(), &QVideoSink::videoFrameChanged, &pw, [&](const QVideoFrame &f) {
-            if (firstShown < 0 && video->isVisible() && player->mediaStatus() != QMediaPlayer::LoadingMedia)
+            const auto *loading = pw.findChild<QWidget *>(QStringLiteral("videoLoading"));
+            if (firstShown < 0 && video->isVisible() && loading && !loading->isVisible() && player->mediaStatus() != QMediaPlayer::LoadingMedia)
                 firstShown = f.startTime() >= 0 ? f.startTime() / 1000 : player->position(); // Qt 6.10 (macOS): frames carry no time
         });
         pw.setPath(p("resume.mp4"));

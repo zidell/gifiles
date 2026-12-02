@@ -212,38 +212,51 @@ QCursor magnifierCursor(bool zoomIn)
 
 } // namespace
 
-// Cover the video surface until a usable frame is ready.
+// Keep the native video surface alive: AVFoundation stops delivering frames when it is hidden.
+// Feed the loading image into that same surface, avoiding native-window overlay artifacts.
 class VideoLoadingCover : public QWidget {
 public:
-    explicit VideoLoadingCover(QWidget *viewport) : QWidget(viewport)
+    VideoLoadingCover(QWidget *viewport, QVideoWidget *video) : QWidget(viewport), m_video(video)
     {
         setObjectName(QStringLiteral("videoLoading"));
         setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
         viewport->installEventFilter(this);
         setGeometry(viewport->rect());
         m_tick.setInterval(50);
-        connect(&m_tick, &QTimer::timeout, this, [this] { m_angle = (m_angle + 24) % 360; update(); });
+        connect(&m_tick, &QTimer::timeout, this, [this] { m_angle = (m_angle + 24) % 360; renderFrame(); });
         hide();
     }
 protected:
     bool eventFilter(QObject *obj, QEvent *event) override
     {
-        if (obj == parentWidget() && event->type() == QEvent::Resize)
+        if (obj == parentWidget() && event->type() == QEvent::Resize) {
             setGeometry(parentWidget()->rect());
+            if (isVisible())
+                renderFrame();
+        }
         return false;
     }
-    void showEvent(QShowEvent *) override { m_tick.start(); raise(); }
+    void showEvent(QShowEvent *) override { m_tick.start(); renderFrame(); }
     void hideEvent(QHideEvent *) override { m_tick.stop(); }
-    void paintEvent(QPaintEvent *) override
+private:
+    void renderFrame()
     {
-        QPainter p(this);
-        p.fillRect(rect(), Qt::black);
+        if (!m_video->updatesEnabled())
+            return;
+        const qreal dpr = m_video->devicePixelRatioF();
+        QImage frame((m_video->size() * dpr).expandedTo(QSize(1, 1)), QImage::Format_RGB32);
+        frame.fill(Qt::black);
+        QPainter p(&frame);
+        p.scale(dpr, dpr);
         p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(QColor(220, 220, 220), 2, Qt::SolidLine, Qt::RoundCap));
-        const QPointF c = QRectF(rect()).center();
+        const QPointF c = m_video->mapFrom(parentWidget(), parentWidget()->rect().center());
         p.drawArc(QRectF(c.x() - 9, c.y() - 9, 18, 18), -m_angle * 16, 260 * 16);
+        p.end();
+        m_video->videoSink()->setVideoFrame(QVideoFrame(frame));
     }
-private:
+    QVideoWidget *m_video;
     QTimer m_tick;
     int m_angle = 0;
 };
@@ -554,7 +567,7 @@ void PreviewWidget::ensureMedia()
     ml->setContentsMargins(0, 0, 0, 0);
     m_video = new QVideoWidget;
     m_videoArea = new ZoomArea(m_video, m_mediaPage);
-    m_videoLoading = new VideoLoadingCover(m_videoArea->viewport());
+    m_videoLoading = new VideoLoadingCover(m_videoArea->viewport(), m_video);
     m_audioIcon = new QLabel(m_mediaPage);
     m_audioIcon->setAlignment(Qt::AlignCenter);
     ml->addWidget(m_videoArea, 1);
@@ -601,8 +614,12 @@ void PreviewWidget::ensureMedia()
         if (key == QLatin1String(Settings::MediaVolume) || key.isEmpty())
             m_volume->setValue(Settings::instance()->value(Settings::MediaVolume).toInt());
     });
-    m_player->setVideoOutput(m_video);
-    connect(m_video->videoSink(), &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &f) {
+    m_frameSink = new QVideoSink(this);
+    m_player->setVideoSink(m_frameSink);
+    connect(m_frameSink, &QVideoSink::subtitleTextChanged, this, [this](const QString &text) {
+        m_video->videoSink()->setSubtitleText(text);
+    });
+    connect(m_frameSink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &f) {
         if (!f.isValid())
             return;
         m_videoHasFrame = true;
@@ -648,6 +665,8 @@ void PreviewWidget::ensureMedia()
         updateVideoLoading();
     });
     connect(m_player, &QMediaPlayer::errorOccurred, this, [this] {
+        if (!m_videoArea->isVisibleTo(m_mediaPage))
+            return;
         m_videoLoading->hide();
         m_sizePending = false;
         showInfo(m_player->errorString());
@@ -1071,7 +1090,7 @@ void PreviewWidget::showMedia(const QString &path, bool video)
         m_audioIcon->setPixmap(QFileIconProvider().icon(QFileInfo(path)).pixmap(128, 128));
     m_videoHasFrame = false;
     m_videoLoading->setVisible(video);
-    m_video->setVisible(!video);
+    m_video->show();
     m_sizePending = video;
     m_pendingSeek = path == m_resumePath ? m_resumePos : 0;
     m_player->setSource(QUrl::fromLocalFile(path));
@@ -1173,15 +1192,15 @@ void PreviewWidget::updateVideoLoading()
 {
     if (!m_player || !m_videoArea->isVisibleTo(m_mediaPage))
         return;
+    m_frameSink->setRhi(m_video->videoSink()->rhi());
     const auto status = m_player->mediaStatus();
     const bool busy = !m_player->source().isEmpty() && m_player->error() == QMediaPlayer::NoError
         && (!m_videoHasFrame || m_pendingSeek || m_seekTarget >= 0
             || status == QMediaPlayer::LoadingMedia || status == QMediaPlayer::StalledMedia
             || status == QMediaPlayer::BufferingMedia);
-    m_video->setVisible(!busy);
     m_videoLoading->setVisible(busy);
-    if (busy)
-        m_videoLoading->raise();
+    if (!busy && m_videoHasFrame && m_video->updatesEnabled())
+        m_video->videoSink()->setVideoFrame(m_frameSink->videoFrame());
 }
 
 void PreviewWidget::forgetPlaybackOutside(const QString &folder)

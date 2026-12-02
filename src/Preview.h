@@ -8,6 +8,7 @@ class QLabel;
 class QMediaPlayer;
 class QAudioOutput;
 class QVideoWidget;
+class QVideoSink;
 class QMovie;
 class QPlainTextEdit;
 class QSlider;
@@ -142,6 +143,7 @@ private:
     QWidget *m_mediaPage = nullptr;
     QVideoWidget *m_video = nullptr;
     QWidget *m_videoLoading = nullptr;
+    QVideoSink *m_frameSink = nullptr;
     bool m_videoHasFrame = false;
     ZoomArea *m_videoArea = nullptr;
     QLabel *m_audioIcon = nullptr;

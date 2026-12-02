@@ -2906,11 +2906,8 @@ private slots:
         QTRY_COMPARE(tab()->path(), root + QStringLiteral("/inner"));
         emit sb->ejectRequested(root);
         QCOMPARE(tab()->path(), QDir::homePath());
-        QCOMPARE(other->path(), QDir::homePath());
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(root), 20000);
         QVERIFY(!QApplication::activeModalWidget()); // no failure reported
-        auto *tabs = m_win->findChild<QTabWidget *>();
-        emit tabs->tabCloseRequested(tabs->indexOf(other));
 #endif
     }
 

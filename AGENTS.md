@@ -259,8 +259,10 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
   (`Job::Extract`, undo trashes the result) unless the user set "항상 이 앱으로 열기" for it.
 - **Quick Look rendering:** move/resize events freeze preview updates and its outer layout until
   200 ms without geometry changes, then apply the final size. The 400 ms size-state save stays separate.
-  Videos keep an opaque black cover with a centered 18 px spinner until the first valid frame,
-  during loading/buffering/stalls and while the macOS resume seek settles; errors show the backend reason.
+  Videos feed a black frame with a centered 18 px spinner into the native video surface until the first valid frame,
+  during loading/buffering/stalls and while the macOS resume seek settles; video errors show the backend reason.
+  A separate decoder sink keeps real frames apart from spinner frames. Never hide QVideoWidget while
+  waiting: AVFoundation can stop frame delivery, including after a source switch.
 - **Quick Look size:** until the user resizes it, images/videos use their natural size and text, PDF and
   other content use a 900×680 base (`preview.quick_look_doc_scale`); sound starts at 520×260. Once the user
   drags the edge or presses + / −, that actual window size is stored as window state (`QSettings`
