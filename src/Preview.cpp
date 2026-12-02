@@ -212,6 +212,42 @@ QCursor magnifierCursor(bool zoomIn)
 
 } // namespace
 
+// Cover the video surface until a usable frame is ready.
+class VideoLoadingCover : public QWidget {
+public:
+    explicit VideoLoadingCover(QWidget *viewport) : QWidget(viewport)
+    {
+        setObjectName(QStringLiteral("videoLoading"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        viewport->installEventFilter(this);
+        setGeometry(viewport->rect());
+        m_tick.setInterval(50);
+        connect(&m_tick, &QTimer::timeout, this, [this] { m_angle = (m_angle + 24) % 360; update(); });
+        hide();
+    }
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        if (obj == parentWidget() && event->type() == QEvent::Resize)
+            setGeometry(parentWidget()->rect());
+        return false;
+    }
+    void showEvent(QShowEvent *) override { m_tick.start(); raise(); }
+    void hideEvent(QHideEvent *) override { m_tick.stop(); }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.fillRect(rect(), Qt::black);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(QColor(220, 220, 220), 2, Qt::SolidLine, Qt::RoundCap));
+        const QPointF c = QRectF(rect()).center();
+        p.drawArc(QRectF(c.x() - 9, c.y() - 9, 18, 18), -m_angle * 16, 260 * 16);
+    }
+private:
+    QTimer m_tick;
+    int m_angle = 0;
+};
+
 // ---------------------------------------------------------------------------
 
 ZoomArea::ZoomArea(QWidget *content, QWidget *parent) : QScrollArea(parent), m_content(content)
@@ -518,6 +554,7 @@ void PreviewWidget::ensureMedia()
     ml->setContentsMargins(0, 0, 0, 0);
     m_video = new QVideoWidget;
     m_videoArea = new ZoomArea(m_video, m_mediaPage);
+    m_videoLoading = new VideoLoadingCover(m_videoArea->viewport());
     m_audioIcon = new QLabel(m_mediaPage);
     m_audioIcon->setAlignment(Qt::AlignCenter);
     ml->addWidget(m_videoArea, 1);
@@ -566,6 +603,9 @@ void PreviewWidget::ensureMedia()
     });
     m_player->setVideoOutput(m_video);
     connect(m_video->videoSink(), &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &f) {
+        if (!f.isValid())
+            return;
+        m_videoHasFrame = true;
         QSize s = f.size();
         if (f.rotation() == QtVideo::Rotation::Clockwise90 || f.rotation() == QtVideo::Rotation::Clockwise270)
             s.transpose();
@@ -575,6 +615,7 @@ void PreviewWidget::ensureMedia()
         const qint64 at = f.startTime() >= 0 ? f.startTime() / 1000 : m_player->position();
         if (m_seekTarget >= 0 && m_seekFloor < 0 && at >= m_seekTarget - 50)
             endResume(true);
+        updateVideoLoading();
     });
     // The container's metadata usually gives the size before the first frame is decoded (and
     // while Quick Look is still hidden, waiting for it).
@@ -604,6 +645,12 @@ void PreviewWidget::ensureMedia()
             m_resumePath.clear(); // played to the end: next time from the start
         else
             resumeWhenSeekable();
+        updateVideoLoading();
+    });
+    connect(m_player, &QMediaPlayer::errorOccurred, this, [this] {
+        m_videoLoading->hide();
+        m_sizePending = false;
+        showInfo(m_player->errorString());
     });
     connect(m_play, &QToolButton::clicked, this, &PreviewWidget::togglePlay);
     connect(m_player, &QMediaPlayer::playbackStateChanged, this, [this](QMediaPlayer::PlaybackState s) {
@@ -1022,10 +1069,13 @@ void PreviewWidget::showMedia(const QString &path, bool video)
     m_audioIcon->setVisible(!video);
     if (!video)
         m_audioIcon->setPixmap(QFileIconProvider().icon(QFileInfo(path)).pixmap(128, 128));
+    m_videoHasFrame = false;
+    m_videoLoading->setVisible(video);
+    m_video->setVisible(!video);
+    m_sizePending = video;
     m_pendingSeek = path == m_resumePath ? m_resumePos : 0;
     m_player->setSource(QUrl::fromLocalFile(path));
     m_stack->setCurrentWidget(m_mediaPage);
-    m_sizePending = video; // until the first frame
     if (m_style == QuickLook)
         m_player->play();
 }
@@ -1093,7 +1143,7 @@ void PreviewWidget::beginResume(qint64 target)
         m_seekFloor = floor;
         m_resumePaused = m_player->playbackState() != QMediaPlayer::PlayingState;
         m_audio->setMuted(true);
-        m_video->hide();
+        updateVideoLoading();
         m_player->setPosition(floor);
         if (m_resumePaused)
             m_player->play();
@@ -1114,9 +1164,24 @@ void PreviewWidget::endResume(bool restorePause)
     const bool pause = restorePause && m_resumePaused;
     m_seekTarget = m_seekFloor = -1;
     m_audio->setMuted(false);
-    m_video->show();
+    updateVideoLoading();
     if (pause)
         m_player->pause();
+}
+
+void PreviewWidget::updateVideoLoading()
+{
+    if (!m_player || !m_videoArea->isVisibleTo(m_mediaPage))
+        return;
+    const auto status = m_player->mediaStatus();
+    const bool busy = !m_player->source().isEmpty() && m_player->error() == QMediaPlayer::NoError
+        && (!m_videoHasFrame || m_pendingSeek || m_seekTarget >= 0
+            || status == QMediaPlayer::LoadingMedia || status == QMediaPlayer::StalledMedia
+            || status == QMediaPlayer::BufferingMedia);
+    m_video->setVisible(!busy);
+    m_videoLoading->setVisible(busy);
+    if (busy)
+        m_videoLoading->raise();
 }
 
 void PreviewWidget::forgetPlaybackOutside(const QString &folder)
@@ -1168,10 +1233,29 @@ void PreviewWidget::hideEvent(QHideEvent *e)
 
 // ---------------------------------------------------------------------------
 
+// Qt can resize child layouts before delivering the window's resize event.
+class DeferredPreviewLayout : public QVBoxLayout {
+public:
+    DeferredPreviewLayout(QWidget *parent, std::function<bool()> defer)
+        : QVBoxLayout(parent), m_defer(std::move(defer)) {}
+    void setGeometry(const QRect &rect) override
+    {
+        if (!m_defer())
+            QVBoxLayout::setGeometry(rect);
+    }
+private:
+    std::function<bool()> m_defer;
+};
+
 QuickLookWindow::QuickLookWindow(QWidget *parent) : QWidget(parent, Qt::Tool)
 {
     setAttribute(Qt::WA_DeleteOnClose, false);
-    auto *l = new QVBoxLayout(this);
+    auto *l = new DeferredPreviewLayout(this, [this] {
+        if (!m_geometryIdle || !isVisible() || m_settlingGeometry || size() == m_appliedSize)
+            return false;
+        deferRendering();
+        return true;
+    });
     l->setContentsMargins(0, 0, 0, 0);
     m_preview = new PreviewWidget(PreviewWidget::QuickLook, this);
     l->addWidget(m_preview);
@@ -1181,6 +1265,10 @@ QuickLookWindow::QuickLookWindow(QWidget *parent) : QWidget(parent, Qt::Tool)
     m_sizeSave->setSingleShot(true);
     m_sizeSave->setInterval(400);
     connect(m_sizeSave, &QTimer::timeout, this, &QuickLookWindow::rememberUserSize);
+    m_geometryIdle = new QTimer(this);
+    m_geometryIdle->setSingleShot(true);
+    m_geometryIdle->setInterval(200);
+    connect(m_geometryIdle, &QTimer::timeout, this, &QuickLookWindow::finishGeometryChange);
 #ifdef Q_OS_MACOS
     macResetCursorOnDeactivate();
 #endif
@@ -1206,26 +1294,56 @@ void QuickLookWindow::rememberWindowSize(const QSize &chosen)
 }
 
 // The user dragged the window's edge: every later file keeps that actual window size. An image or
-// video follows the drag and also remembers its scale against the original.
+// video follows once the drag pauses, and remembers its scale against the original.
 void QuickLookWindow::resizeEvent(QResizeEvent *e)
 {
     QWidget::resizeEvent(e);
     if (!isVisible() || size() == m_appliedSize)
         return;
+    deferRendering();
     if (m_natural.isValid()) {
         // The picture grows and shrinks with the window, by as much as the window did.
         if (!m_sizeSave->isActive()) {
             m_dragFrom = m_appliedSize.isValid() ? m_appliedSize : e->oldSize();
             m_dragScale = m_preview->contentScale();
         }
-        if (m_dragFrom.isValid() && !m_dragFrom.isEmpty() && m_dragScale > 0)
-            m_preview->setFitLimit(m_dragScale * qMin(qreal(width()) / m_dragFrom.width(), qreal(height()) / m_dragFrom.height()));
     }
     m_sizeSave->start();
 }
 
+bool QuickLookWindow::event(QEvent *e)
+{
+    // QWidget applies its layout before calling resizeEvent; suspend it before that pass.
+    if (m_geometryIdle && isVisible()
+        && ((e->type() == QEvent::Resize && size() != m_appliedSize) || e->type() == QEvent::Move))
+        deferRendering();
+    return QWidget::event(e);
+}
+
+void QuickLookWindow::deferRendering()
+{
+    layout()->setEnabled(false);
+    m_preview->setUpdatesEnabled(false);
+    m_geometryIdle->start();
+}
+
+void QuickLookWindow::finishGeometryChange()
+{
+    m_geometryIdle->stop();
+    if (m_sizeSave->isActive() && m_natural.isValid() && !m_dragFrom.isEmpty() && m_dragScale > 0)
+        m_preview->setFitLimit(m_dragScale * qMin(qreal(width()) / m_dragFrom.width(), qreal(height()) / m_dragFrom.height()));
+    m_settlingGeometry = true;
+    layout()->setEnabled(true);
+    layout()->setGeometry(rect());
+    layout()->activate();
+    m_settlingGeometry = false;
+    m_preview->setUpdatesEnabled(true);
+}
+
 void QuickLookWindow::rememberUserSize()
 {
+    if (m_geometryIdle->isActive())
+        finishGeometryChange();
     m_sizeSave->stop();
     if (size() == m_appliedSize)
         return;
@@ -1338,6 +1456,8 @@ void QuickLookWindow::placeAround(const QPoint &center)
 
 void QuickLookWindow::showPath(const QString &path)
 {
+    if (m_geometryIdle->isActive())
+        finishGeometryChange();
     if (path != m_preview->path())
         m_natural = QSize();
     m_preview->setPath(path);
@@ -1385,6 +1505,8 @@ void QuickLookWindow::hideEvent(QHideEvent *e)
 {
     if (m_sizeSave->isActive())
         rememberUserSize(); // closed right after a drag
+    if (m_geometryIdle->isActive())
+        finishGeometryChange();
     qApp->removeEventFilter(this);
     unsetZoomCursors();
     QWidget::hideEvent(e);

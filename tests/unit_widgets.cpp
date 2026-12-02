@@ -800,6 +800,70 @@ private slots:
         ql.close();
     }
 
+    void quickLookDefersGeometryRendering()
+    {
+        QSettings state;
+        const QVariant old = state.value(QStringLiteral("quickLook/size"));
+        const auto restore = qScopeGuard([&] {
+            if (old.isValid()) state.setValue(QStringLiteral("quickLook/size"), old);
+            else state.remove(QStringLiteral("quickLook/size"));
+        });
+        write(QStringLiteral("geometry.txt"), QByteArray("preview"));
+        QuickLookWindow ql(m_win);
+        ql.showPath(p("geometry.txt"));
+        ql.show();
+        QTest::qWait(250);
+        const QSize before = ql.preview()->size();
+        for (int i = 1; i <= 3; ++i) {
+            ql.resize(ql.width() + 15, ql.height() + 10);
+            QCoreApplication::processEvents();
+            QVERIFY(!ql.preview()->updatesEnabled());
+            QCOMPARE(ql.preview()->size(), before);
+            QTest::qWait(50);
+        }
+        QTRY_VERIFY(ql.preview()->updatesEnabled());
+        QVERIFY(ql.preview()->size() != before);
+        ql.move(ql.pos() + QPoint(10, 10));
+        QVERIFY(!ql.preview()->updatesEnabled());
+        QTRY_VERIFY(ql.preview()->updatesEnabled());
+        ql.resize(ql.size() + QSize(10, 10));
+        ql.close();
+        QVERIFY(ql.preview()->updatesEnabled());
+    }
+
+    void videoLoadingCoverWaitsForFrame()
+    {
+        QVERIFY(QFile::copy(QStringLiteral(GIFILES_SOURCE_DIR "/tests/data/resume.mp4"), p("loading.mp4")));
+        write(QStringLiteral("loading-next.txt"), QByteArray("next"));
+        const auto removeFiles = qScopeGuard([this] { QFile::remove(p("loading.mp4")); QFile::remove(p("loading-next.txt")); });
+        PreviewWidget pw(PreviewWidget::Pane); // no autoplay needed for synthetic backend events
+        pw.resize(600, 400);
+        pw.setPath(p("loading.mp4"));
+        pw.show();
+        auto *video = pw.findChild<QVideoWidget *>();
+        auto *cover = pw.findChild<QWidget *>(QStringLiteral("videoLoading"));
+        auto *player = pw.findChild<QMediaPlayer *>();
+        QVERIFY(video && cover && player);
+        QVERIFY(cover->isVisible());
+        QVERIFY(!video->isVisible());
+        const QImage loading = cover->grab().toImage();
+        QCOMPARE(loading.pixelColor(0, 0), QColor(Qt::black));
+        if (const QString shot = qEnvironmentVariable("GIFILES_TEST_PREVIEW_SNAPSHOT"); !shot.isEmpty())
+            QVERIFY(loading.save(shot));
+        for (int i = 0; i < 100 && player->mediaStatus() != QMediaPlayer::LoadedMedia; ++i)
+            QTest::qWait(50);
+        if (player->mediaStatus() != QMediaPlayer::LoadedMedia)
+            QSKIP("media backend did not load offscreen");
+        // A real decoded frame is required; metadata alone must not uncover the surface.
+        QVideoFrame frame(QImage(320, 180, QImage::Format_RGB32));
+        video->videoSink()->setVideoFrame(frame);
+        QVERIFY(!cover->isVisible());
+        QVERIFY(video->isVisible());
+        pw.setPath(p("loading-next.txt"));
+        QVERIFY(!cover->isVisible());
+        pw.close();
+    }
+
     // The size a picture is shown at comes from its header before it is decoded: a 144 dpi JPEG
     // (JFIF) at half its pixels, a camera picture turned by its EXIF orientation.
     void previewImageSizeFromHeader()

@@ -122,6 +122,7 @@ private:
     void beginResume(qint64 target);
     void endResume(bool restorePause);
     void updateDetails();
+    void updateVideoLoading();
 
     Style m_style;
     QString m_path;
@@ -140,6 +141,8 @@ private:
 
     QWidget *m_mediaPage = nullptr;
     QVideoWidget *m_video = nullptr;
+    QWidget *m_videoLoading = nullptr;
+    bool m_videoHasFrame = false;
     ZoomArea *m_videoArea = nullptr;
     QLabel *m_audioIcon = nullptr;
     QMediaPlayer *m_player = nullptr;
@@ -194,6 +197,7 @@ protected:
     void leaveEvent(QEvent *e) override;
     void closeEvent(QCloseEvent *e) override;
     void resizeEvent(QResizeEvent *e) override;
+    bool event(QEvent *e) override;
     bool eventFilter(QObject *obj, QEvent *ev) override;
 
 private:
@@ -204,12 +208,16 @@ private:
     void rememberWindowSize(const QSize &size);
     void rememberUserSize();
     void unsetZoomCursors();
+    void deferRendering();
+    void finishGeometryChange();
     PreviewWidget *m_preview;
     QWidget *m_target = nullptr;
     QSize m_natural; // of the image/video shown, for re-sizing on + / −
     QPoint m_center;
     QSize m_appliedSize;           // the size the window was given; any other came from the user
     QTimer *m_sizeSave = nullptr;  // remembers a dragged size once the drag pauses
+    QTimer *m_geometryIdle = nullptr;
+    bool m_settlingGeometry = false;
     QSize m_dragFrom;              // window size and image scale when the drag began
     qreal m_dragScale = 1.0;
 };
