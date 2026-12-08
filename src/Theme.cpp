@@ -76,6 +76,7 @@ const QHash<QString, QString> &glyphs()
         {"music", "<path d='M9 17.5V6l10-2v11.5'/><circle cx='6.5' cy='17.5' r='2.5'/><circle cx='16.5' cy='15.5' r='2.5'/>"},
         {"movies", "<rect x='3.5' y='5' width='17' height='14' rx='2.5'/><path d='M10 9.2v5.6l4.6-2.8z'/>"},
         {"folder", "<path d='M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z'/>"},
+        {"eject", "<path d='M12 5.5l6.5 7h-13z'/><path d='M5.5 17.5h13'/>"},
         {"drive", "<rect x='3' y='12.5' width='18' height='7' rx='2'/><path d='M3.5 14l2.8-7.5h11.4L20.5 14'/><path d='M7 16h.01' stroke-width='2.4'/>"},
         {"shield", "<path d='M12 3.5l7 2.8v5.4c0 4.4-3 7.6-7 8.8-4-1.2-7-4.4-7-8.8V6.3z'/><path d='M9 12l2.2 2.2L15.5 10'/>"},
     };

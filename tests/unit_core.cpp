@@ -1422,6 +1422,30 @@ private slots:
         QCOMPARE(r->folders(), (QStringList{child, old}));
     }
 
+    // ⌘E: the sidebar's drive, else the one drive selected in the list, else the drive of the folder.
+    // The flag the sidebar's ⏏ shows agrees with what 추출 itself checks.
+    void ejectTargetFollowsFinder()
+    {
+#ifdef Q_OS_WIN
+        const QString sys = QStringLiteral("C:/"), usb = QStringLiteral("E:/"), usb2 = QStringLiteral("F:/");
+#else
+        const QString sys = QStringLiteral("/"), usb = QStringLiteral("/run/media/me/USB"), usb2 = QStringLiteral("/run/media/me/CARD");
+#endif
+        const QList<util::Volume> v = {{sys, QStringLiteral("sys"), -1, false}, {usb, QStringLiteral("USB"), -1, true},
+                                       {usb2, QStringLiteral("CARD"), -1, true}};
+        const QString inUsb = QDir(usb).filePath(QStringLiteral("photos")), home = QDir(sys).filePath(QStringLiteral("home"));
+        QCOMPARE(util::ejectTarget(v, {}, {}, inUsb), usb);
+        QCOMPARE(util::ejectTarget(v, {}, {}, home), QString()); // the system drive isn't ejected
+        QCOMPARE(util::ejectTarget(v, usb2, {}, inUsb), usb2);
+        QCOMPARE(util::ejectTarget(v, sys, {}, inUsb), usb); // a sidebar row that isn't a drive
+        QCOMPARE(util::ejectTarget(v, {}, {usb2}, home), usb2);
+        QCOMPARE(util::ejectTarget(v, {}, {usb2, usb}, home), QString()); // two selected: neither
+        QCOMPARE(util::ejectTarget(v, {}, {QDir(usb2).filePath(QStringLiteral("a.txt"))}, home), QString());
+        QCOMPARE(util::ejectTarget(v, {}, {}, QStringLiteral("/run/media/me/USB2")), QString()); // a sibling, not inside
+        for (const util::Volume &real : util::userVolumes())
+            QCOMPARE(real.ejectable, util::canEject(QStorageInfo(real.root)));
+    }
+
     void cachedMountMetadata()
     {
 #ifdef Q_OS_MACOS

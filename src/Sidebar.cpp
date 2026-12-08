@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFileIconProvider>
+#include <QHelpEvent>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QMenu>
@@ -24,11 +25,13 @@
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTimer>
+#include <QToolTip>
 
 namespace {
 constexpr int PathRole = Qt::UserRole + 1;
 constexpr int ActivePathRole = Qt::UserRole + 2;
 constexpr int SectionRole = Qt::UserRole + 3; // a section title's id: "favorites", "recent", "locations"
+constexpr int EjectRole = Sidebar::EjectRole;
 const QString kFoldedKey = QStringLiteral("sidebar/folded"); // the folded sections (state, QSettings)
 
 } // namespace
@@ -87,6 +90,13 @@ QPair<QString, QString> placeLook(const QString &path)
     return {QStringLiteral("folder"), util::displayName(p)};
 }
 
+// Where ⏏ sits on a drive's row (`row`: the item's rect). The delegate draws it, Sidebar hit-tests it.
+QRect ejectButtonRect(const QRect &row)
+{
+    const int side = Theme::scale(22);
+    return QRect(row.right() - Theme::scale(4) - side, row.center().y() - side / 2 + 1, side, side);
+}
+
 // Section titles are small grey labels; places are rounded rows with a tinted glyph.
 class SidebarDelegate : public QStyledItemDelegate {
 public:
@@ -140,8 +150,15 @@ public:
         const int iconSize = Theme::scale(18);
         const QRect ir(r.left() + Theme::scale(8), r.center().y() - iconSize / 2, iconSize, iconSize);
         icon.paint(p, ir, Qt::AlignCenter, selected ? QIcon::Selected : QIcon::Normal); // white like the label
+        const bool eject = idx.data(EjectRole).toBool();
+        if (eject) {
+            const int ejectSize = Theme::scale(15);
+            const QRect er = ejectButtonRect(o.rect);
+            Theme::icon(QStringLiteral("eject"), selected ? c.selText : c.secondary, ejectSize)
+                .paint(p, QRect(er.center().x() - ejectSize / 2 + 1, er.center().y() - ejectSize / 2, ejectSize, ejectSize));
+        }
         p->setPen(selected ? c.selText : c.text);
-        const QRect tr = r.adjusted(Theme::scale(34), 0, -Theme::scale(6), 0);
+        const QRect tr = r.adjusted(Theme::scale(34), 0, -(eject ? Theme::scale(30) : Theme::scale(6)), 0);
         p->drawText(tr, Qt::AlignVCenter | Qt::AlignLeft,
                     o.fontMetrics.elidedText(idx.data().toString(), Qt::ElideMiddle, tr.width()));
         p->restore();
@@ -298,7 +315,7 @@ void Sidebar::rebuild()
         QString label = si.label;
         if (label.isEmpty() || label == si.root)
             label = si.root == QLatin1String("/") ? Gifiles::tr("컴퓨터") : util::displayName(si.root);
-        addPlace(m_locations, si.root, label);
+        addPlace(m_locations, si.root, label)->setData(0, EjectRole, si.ejectable);
         m_volumeRoots << si.root;
     }
     const QStringList folded = QSettings().value(kFoldedKey).toStringList();
@@ -454,12 +471,52 @@ void Sidebar::clearDropFeedback()
     setCurrentPath(m_current);
 }
 
+QString Sidebar::currentPlace() const
+{
+    const QTreeWidgetItem *it = currentItem();
+    return it && it->parent() ? it->data(0, PathRole).toString() : QString();
+}
+
+QString Sidebar::ejectButtonAt(const QPoint &pos) const
+{
+    const QTreeWidgetItem *it = itemAt(pos);
+    if (!it || !it->data(0, EjectRole).toBool() || !ejectButtonRect(visualItemRect(it)).contains(pos))
+        return {};
+    return it->data(0, PathRole).toString();
+}
+
 void Sidebar::mousePressEvent(QMouseEvent *e)
 {
+    // ⏏ ejects without opening the drive (the row isn't pressed, so no click follows).
+    if (const QString root = ejectButtonAt(e->position().toPoint()); !root.isEmpty()) {
+        if (e->button() == Qt::LeftButton)
+            emit ejectRequested(root);
+        e->accept();
+        return;
+    }
     m_pressPos = e->position().toPoint();
     QTreeWidgetItem *it = itemAt(m_pressPos);
     m_pressFavorite = it && it->parent() == m_favorites ? it->data(0, PathRole).toString() : QString();
     QTreeWidget::mousePressEvent(e);
+}
+
+void Sidebar::mouseDoubleClickEvent(QMouseEvent *e)
+{
+    if (!ejectButtonAt(e->position().toPoint()).isEmpty()) // a quick second click on ⏏ opens nothing
+        return e->accept();
+    QTreeWidget::mouseDoubleClickEvent(e);
+}
+
+bool Sidebar::viewportEvent(QEvent *e)
+{
+    if (e->type() == QEvent::ToolTip) {
+        auto *he = static_cast<QHelpEvent *>(e);
+        if (!ejectButtonAt(he->pos()).isEmpty()) {
+            QToolTip::showText(he->globalPos(), Gifiles::tr("추출"), viewport());
+            return true;
+        }
+    }
+    return QTreeWidget::viewportEvent(e);
 }
 
 void Sidebar::mouseMoveEvent(QMouseEvent *e)

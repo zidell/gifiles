@@ -113,7 +113,7 @@ QList<Volume> userVolumes()
             continue;
         const QString root = QString::fromUtf8(m.f_mntonname);
         out << Volume{root, root == QLatin1String("/") ? Gifiles::tr("컴퓨터") : QFileInfo(root).fileName(),
-                      qint64(m.f_bavail) * qint64(m.f_bsize)};
+                      qint64(m.f_bavail) * qint64(m.f_bsize), root != QLatin1String("/")};
     }
 #elif defined(Q_OS_LINUX)
     const auto mounts = linuxMounts();
@@ -128,13 +128,14 @@ QList<Volume> userVolumes()
                    || mount.root.startsWith(QLatin1String("/run/media/")) || mount.root.startsWith(QLatin1String("/mnt/"))) {
             const QStorageInfo si(mount.root);
             if (si.rootPath() == mount.root && isUserVolume(si))
-                out << Volume{si.rootPath(), si.displayName(), si.bytesAvailable()};
+                out << Volume{si.rootPath(), si.displayName(), si.bytesAvailable(),
+                              mount.root.startsWith(QLatin1String("/media/")) || mount.root.startsWith(QLatin1String("/run/media/"))};
         }
     }
 #else
     for (const QStorageInfo &si : QStorageInfo::mountedVolumes())
         if (isUserVolume(si))
-            out << Volume{si.rootPath(), si.displayName(), si.bytesAvailable()};
+            out << Volume{si.rootPath(), si.displayName(), si.bytesAvailable(), canEject(si)};
 #endif
     return out;
 }
@@ -539,6 +540,29 @@ bool canEject(const QStorageInfo &si)
 #else
     return isUserVolume(si) && (root.startsWith(QLatin1String("/media/")) || root.startsWith(QLatin1String("/run/media/")));
 #endif
+}
+
+QString ejectTarget(const QList<Volume> &volumes, const QString &sidebarPlace, const QStringList &selected,
+                    const QString &folder)
+{
+    auto driveAt = [&volumes](const QString &path) {
+        if (path.isEmpty())
+            return QString();
+        for (const Volume &v : volumes)
+            if (v.ejectable && QDir::cleanPath(path) == QDir::cleanPath(v.root))
+                return v.root;
+        return QString();
+    };
+    if (const QString root = driveAt(sidebarPlace); !root.isEmpty())
+        return root;
+    if (selected.size() == 1)
+        if (const QString root = driveAt(selected.constFirst()); !root.isEmpty())
+            return root;
+    QString best;
+    for (const Volume &v : volumes)
+        if (v.ejectable && v.root.size() > best.size() && isInside(folder, v.root))
+            best = v.root;
+    return best;
 }
 
 Command ejectCommand(const QStorageInfo &si)

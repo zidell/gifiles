@@ -70,6 +70,7 @@
 #include <QWheelEvent>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QMenuBar>
 #include <QStorageInfo>
 #include <QTabBar>
 #include <QTabWidget>
@@ -2824,6 +2825,32 @@ private slots:
         QTRY_COMPARE(shown(), native({B, C, p("fav/note.txt")}));
         QVERIFY(!Sidebar::favorites().contains(A));
         QVERIFY(QDir(A).exists()); // only the favorite went away
+    }
+
+    void ejectKeyWithoutADrive()
+    {
+        // ⌘E (Ctrl+E) is 추출 in the File menu; on a folder of the system drive there is nothing to
+        // eject, so the key only beeps, and the menu item is greyed while the menu is open.
+        auto *eject = m_win->findChild<QAction *>(QStringLiteral("추출"));
+        QVERIFY(eject);
+        QVERIFY(eject->shortcuts().contains(QKeySequence(QStringLiteral("Ctrl+E"))));
+        tab()->navigate(m_tmp.path());
+        QTRY_COMPARE(tab()->path(), m_tmp.path());
+        if (!util::canEject(QStorageInfo(m_tmp.path()))) {
+            tab()->focusView();
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_E, Qt::ControlModifier);
+            QCOMPARE(tab()->path(), m_tmp.path());
+            QVERIFY(!QApplication::activeModalWidget());
+            QMenu *file = nullptr;
+            for (QAction *a : m_win->menuBar()->actions())
+                if (a->menu() && a->menu()->actions().contains(eject))
+                    file = a->menu();
+            QVERIFY(file);
+            emit file->aboutToShow();
+            QVERIFY(!eject->isEnabled());
+            emit file->aboutToHide();
+            QVERIFY(eject->isEnabled());
+        }
     }
 
     void sidebarEjectsADrive()

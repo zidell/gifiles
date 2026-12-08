@@ -670,6 +670,12 @@ void MainWindow::createActions()
     m_duplicateAct = act(QStringLiteral("복제"), &MainWindow::duplicate);
     m_quickLookAct = act(QStringLiteral("퀵 뷰어"), &MainWindow::toggleQuickLook);
     m_trashAct = act(QStringLiteral("휴지통으로 이동"), &MainWindow::moveToTrash);
+    m_ejectAct = act(QStringLiteral("추출"), [this] {
+        if (const QString root = ejectTarget(); !root.isEmpty())
+            eject(root);
+        else
+            QApplication::beep();
+    });
     m_permissionsAct = act(QStringLiteral("전체 디스크 접근 권한…"), [this] { Permissions::showDialog(this, true); });
     m_settingsAct = act(QStringLiteral("설정…"), [this] {
         SettingsDialog::showSingleton(this, terminalHasFocus() ? Gifiles::tr("터미널") : QString());
@@ -800,14 +806,22 @@ void MainWindow::createMenus()
 {
     QMenu *file = menuBar()->addMenu(Gifiles::tr("파일"));
     file->addActions({m_newWindowAct, m_newFolderAct, m_newFolderWithAct, m_openAct, m_openWindowAct});
-    connect(file, &QMenu::aboutToShow, this, [this] { m_openWindowAct->setEnabled(tab() && tab()->hasSelectedFolder()); });
-    connect(file, &QMenu::aboutToHide, this, [this] { m_openWindowAct->setEnabled(true); });
+    connect(file, &QMenu::aboutToShow, this, [this] {
+        m_openWindowAct->setEnabled(tab() && tab()->hasSelectedFolder());
+        m_ejectAct->setEnabled(!ejectTarget().isEmpty());
+    });
+    connect(file, &QMenu::aboutToHide, this, [this] {
+        m_openWindowAct->setEnabled(true);
+        m_ejectAct->setEnabled(true); // the key works anywhere and beeps when there is nothing to eject
+    });
     file->addSeparator();
     file->addAction(m_closeWindowAct);
     file->addSeparator();
     file->addActions({m_infoAct, m_revealAct, m_renameAct, m_duplicateAct, m_quickLookAct});
     file->addSeparator();
     file->addAction(m_trashAct);
+    file->addSeparator();
+    file->addAction(m_ejectAct);
     file->addSeparator();
     file->addAction(m_settingsAct);
     file->addAction(m_updateAct);
@@ -1533,14 +1547,22 @@ void MainWindow::selectCommandOutput(const QString &dir, const QStringList &befo
     }));
 }
 
+QString MainWindow::ejectTarget() const
+{
+    return util::ejectTarget(util::userVolumes(), m_sidebar->hasFocus() ? m_sidebar->currentPlace() : QString(),
+                             tab()->selectedPaths(), tab()->path());
+}
+
 // Finder's 추출: whatever of Gifiles is on the drive leaves it first (browsers in every window go
 // home, idle shells cd there — an open folder or a shell's cwd keeps the drive busy), then the
 // system ejects it in the background. Only a failure is reported.
 void MainWindow::eject(const QString &root)
 {
     const QStorageInfo volume(root);
-    if (!util::canEject(volume))
+    // A double click on ⏏ (or ⌘E twice) asks again while the first is still on its way.
+    if (m_ejecting.contains(root) || !util::canEject(volume))
         return;
+    m_ejecting.insert(root);
     const QString home = QDir::homePath();
     const QString name = util::displayName(root);
     Log::write("eject", root);
@@ -1556,7 +1578,8 @@ void MainWindow::eject(const QString &root)
                 }
         }
     showMessage(Gifiles::tr("'%1' 추출 중…").arg(name), 30000);
-    auto report = [this, name](const QString &output) {
+    auto report = [this, root, name](const QString &output) {
+        m_ejecting.remove(root);
         showMessage(Gifiles::tr("'%1' 추출 실패").arg(name), 5000);
         auto *box = new QMessageBox(QMessageBox::Warning, Gifiles::tr("추출"),
                                     Gifiles::tr("'%1'을(를) 추출하지 못했습니다. 이 드라이브를 쓰는 프로그램이 있는지 확인하세요.").arg(name),
@@ -1589,6 +1612,7 @@ void MainWindow::eject(const QString &root)
                 const QStorageInfo after(root);
                 if (after.isValid() && after.isReady() && after.rootPath() == root)
                     return report(out);
+                m_ejecting.remove(root);
                 showMessage(Gifiles::tr("'%1' 추출됨").arg(name), 3000);
             });
         });

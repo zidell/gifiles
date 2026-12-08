@@ -68,6 +68,7 @@ const QList<Shortcuts::Entry> &Shortcuts::entries()
             // Quick Look keys are configurable, including the unmodified Space key.
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "퀵 뷰어")), file, L{"Space", "Ctrl+Y"}, QStringLiteral("files")),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "휴지통으로 이동")), file, L{"Ctrl+Backspace"}),
+            e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "추출")), file, L{"Ctrl+E"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "설정…")), file, L{"Ctrl+,"}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "업데이트 확인…")), file, L{}),
             e(QString::fromUtf8(QT_TRANSLATE_NOOP("Gifiles", "종료")), file, L{"Ctrl+Q"}),

@@ -12,6 +12,7 @@ class Sidebar : public QTreeWidget {
     Q_OBJECT
 public:
     explicit Sidebar(QWidget *parent = nullptr);
+    static constexpr int EjectRole = Qt::UserRole + 4; // a drive in 위치 with Finder's ⏏ at the row's right end
 
     void setCurrentPath(const QString &path);
     static QStringList favorites();
@@ -22,12 +23,14 @@ public:
     static void replacePath(const QString &from, const QString &to);
     // Inserts paths at `index` among the favorites (existing entries are moved there).
     void insertFavorites(const QStringList &paths, int index);
+    QString currentPlace() const; // the row the keyboard is on (empty on a section title)
+    QString ejectButtonAt(const QPoint &pos) const; // the drive whose ⏏ is at `pos` (viewport coordinates)
 
 signals:
     void placeActivated(const QString &path);
     void rightPressed(); // → moves the keyboard to the file view
     void openInNewWindow(const QString &path);
-    void ejectRequested(const QString &root); // 추출 on a drive in 위치 (util::canEject)
+    void ejectRequested(const QString &root); // 추출 on a drive in 위치: its ⏏ or right-click (util::canEject)
     // mods: the keys held at the drop (it is handled later, when they may be up already).
     void dropRequested(const QList<QUrl> &urls, const QString &targetDir, Qt::DropAction action, Qt::KeyboardModifiers mods);
 
@@ -36,6 +39,8 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent *e) override;
     void mousePressEvent(QMouseEvent *e) override;
     void mouseMoveEvent(QMouseEvent *e) override;
+    void mouseDoubleClickEvent(QMouseEvent *e) override;
+    bool viewportEvent(QEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
     void dragMoveEvent(QDragMoveEvent *e) override;
     void dropEvent(QDropEvent *e) override;

@@ -1945,6 +1945,44 @@ private slots:
 #endif
     }
 
+    // A drive in 위치 has Finder's ⏏ at the row's right end: a click there (or a quick double click)
+    // ejects without opening the drive; the rest of the row still opens it.
+    void sidebarEjectButton()
+    {
+        Sidebar *sb = m_sidebar;
+        const auto restore = qScopeGuard([] { emit Theme::instance()->changed(); }); // rebuilds: real drives only
+        emit Theme::instance()->changed();
+        QTreeWidgetItem *row = nullptr;
+        for (int i = 0; i < sb->topLevelItemCount(); ++i)
+            for (int j = 0; j < sb->topLevelItem(i)->childCount(); ++j)
+                if (sb->topLevelItem(i)->child(j)->toolTip(0) == QDir::toNativeSeparators(QDir::rootPath()))
+                    row = sb->topLevelItem(i)->child(j);
+        QVERIFY(row);
+        QVERIFY(!row->data(0, Sidebar::EjectRole).toBool()); // the system drive has none
+        const QRect r = sb->visualItemRect(row);
+        const QPoint button(r.right() - Theme::scale(15), r.center().y());
+        QVERIFY(sb->ejectButtonAt(button).isEmpty());
+        row->setData(0, Sidebar::EjectRole, true); // as a USB drive's row
+        const QString root = row->data(0, Qt::UserRole + 1).toString();
+        QCOMPARE(sb->ejectButtonAt(button), root);
+        QVERIFY(sb->ejectButtonAt(r.center()).isEmpty());
+
+        QSignalSpy ejected(sb, &Sidebar::ejectRequested);
+        QSignalSpy opened(sb, &Sidebar::placeActivated);
+        QTest::mouseClick(sb->viewport(), Qt::LeftButton, {}, button);
+        QCOMPARE(ejected.size(), 1);
+        QCOMPARE(ejected.constFirst().constFirst().toString(), root);
+        QCOMPARE(opened.size(), 0);
+        QTest::mouseDClick(sb->viewport(), Qt::LeftButton, {}, button);
+        QCOMPARE(opened.size(), 0);
+        ejected.clear();
+        QTest::mouseClick(sb->viewport(), Qt::RightButton, {}, button);
+        QCOMPARE(ejected.size(), 0); // a right click doesn't eject
+        QTest::mouseClick(sb->viewport(), Qt::LeftButton, {}, r.center());
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(ejected.size(), 0);
+    }
+
     // Section titles fold and unfold with one click (and Return), show ⌄ / › beside them, and stay as
     // they were left (the next start too).
     void sidebarSectionsFoldWithOneClick()

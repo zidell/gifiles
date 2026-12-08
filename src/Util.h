@@ -35,7 +35,9 @@ QString uniquePlainName(const QString &dir, const QString &name);
 // macOS/Linux remote mounts use generic icons: native icon lookup performs synchronous network I/O.
 bool usesGenericFileIcon(const QString &path);
 // Kernel mount metadata on macOS/Linux: remote volumes never require filesystem probes.
-struct Volume { QString root; QString label; qint64 available = -1; };
+// ejectable: the sidebar's ⏏ and ⌘E offer 추출 (what canEject says, decided from the mount table
+// alone so that listing never waits on a slow share).
+struct Volume { QString root; QString label; qint64 available = -1; bool ejectable = false; };
 QList<Volume> userVolumes();
 QString volumeRoot(const QString &path);
 qint64 availableBytes(const QString &path);
@@ -80,6 +82,11 @@ QString revealShowText();   // "Finder에서 보기", ... for a button that show
 // volumes; never the system drive or a fixed disk (Windows). The command ejects (or, for a network
 // share, unmounts) it; it exits non-zero when that fails (e.g. a program still uses the drive).
 bool canEject(const QStorageInfo &si);
+// Finder's ⌘E: the drive picked in the sidebar (`sidebarPlace`, empty unless the sidebar has the
+// keyboard), else the one drive selected in the list, else the drive of `folder`. Only ejectable
+// volumes; empty when there is none.
+QString ejectTarget(const QList<Volume> &volumes, const QString &sidebarPlace, const QStringList &selected,
+                    const QString &folder);
 Command ejectCommand(const QStorageInfo &si);
 
 } // namespace util

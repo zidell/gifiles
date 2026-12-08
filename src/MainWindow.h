@@ -6,6 +6,7 @@
 
 #include <QMainWindow>
 #include <QPointer>
+#include <QSet>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -126,6 +127,8 @@ private:
     };
     void runQuietly(const QString &label, const QString &command, const QString &dir, const CommandOutputTarget &target);
     void eject(const QString &root);
+    QString ejectTarget() const; // the drive ⌘E ejects (empty: none)
+    QSet<QString> m_ejecting;    // drives this window is ejecting
     bool closeFrontWindow();
     // One line of input in a small popup under `anchor`; `done` gets the text on Enter.
     void askLine(const QString &placeholder, const QString &note, std::function<void(const QString &)> done);
@@ -189,6 +192,7 @@ private:
     QAction *m_showHidden, *m_showSidebar, *m_showPreview;
     QAction *m_quickLookAct, *m_revealAct, *m_openAct, *m_openWindowAct, *m_renameAct, *m_duplicateAct, *m_trashAct, *m_infoAct;
     QAction *m_cutAct, *m_copyAct, *m_pasteAct, *m_moveHereAct, *m_copyPathAct, *m_selectAllAct;
+    QAction *m_ejectAct;
     QAction *m_permissionsAct, *m_newFolderWithAct, *m_settingsAct, *m_openWithAct, *m_updateAct;
     QAction *m_newWindowAct, *m_newFolderAct, *m_closeWindowAct, *m_quitAct;
     QAction *m_findAct, *m_gotoAct, *m_biggerAct, *m_smallerAct, *m_nextTabAct, *m_prevTabAct;
