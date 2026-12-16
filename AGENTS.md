@@ -87,6 +87,11 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
 - **Signing:** sign the macOS Release app with a fixed identity (`GIFILES_SIGN_IDENTITY`, bundle id
   `dev.zidell.gifiles`). macOS ties Full Disk Access to the signature; the linker's ad-hoc signature
   changes every build and makes macOS ask for folder access again.
+- **User keyboard settings:** Before changing shortcut handling, trace the key the OS actually
+  delivers and check the user's active config.toml bindings, including reassigned and cleared keys.
+  Prefer secondary bindings in the user's config for a personal remap. For example, this Linux
+  keyd layout sends Ctrl+Home/End for Ctrl+Up/Down. Verify file navigation and text editing
+  separately, including rename, search and terminal focus.
 - **Shortcut keys:** in Qt, "Ctrl" is ⌘ on macOS and "Meta" is the Control key. Give every shortcut
   explicitly per platform; don't rely on `QKeySequence::StandardKey` (offscreen tests use generic
   bindings, and a sequence registered twice is treated as ambiguous and silently ignored —

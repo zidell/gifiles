@@ -306,6 +306,9 @@ QWidget *ItemDelegate::createEditor(QWidget *parent, const QStyleOptionViewItem 
     // takeLostEdit. Watched by an object of our own: the view removes the delegate's event filter
     // before it hides a closing editor.
     if (auto *le = qobject_cast<QLineEdit *>(editor)) {
+#ifdef Q_OS_LINUX
+        le->installEventFilter(Shortcuts::instance());
+#endif
         struct Watch : QObject {
             std::function<void()> onHide;
             using QObject::QObject;

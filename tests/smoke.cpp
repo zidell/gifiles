@@ -1498,6 +1498,55 @@ private slots:
         st->remove(Settings::FileColorSelection);
     }
 
+#ifdef Q_OS_LINUX
+    void remappedDocumentKeysInFileView()
+    {
+        auto *settings = Settings::instance();
+        const QString up = QStringLiteral("shortcuts/상위 폴더");
+        const QString open = QStringLiteral("shortcuts/열기");
+        const auto restore = qScopeGuard([=] {
+            settings->remove(up);
+            settings->remove(open);
+        });
+        settings->setValue(up, QStringList{QStringLiteral("Ctrl+Up"), QStringLiteral("Ctrl+Home")});
+        settings->setValue(open, QStringList{QStringLiteral("Ctrl+Down"), QStringLiteral("Ctrl+End")});
+        tab()->selectPaths({p("Alpha")});
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("Alpha")});
+        key(Qt::Key_End, Qt::ControlModifier);
+        QTRY_COMPARE(tab()->path(), p("Alpha"));
+        key(Qt::Key_Home, Qt::ControlModifier);
+        QTRY_COMPARE(tab()->path(), m_tmp.path());
+
+        key(Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(qobject_cast<QLineEdit *>(focus()));
+        auto *edit = qobject_cast<QLineEdit *>(focus());
+        type("file");
+        key(Qt::Key_Home, Qt::ControlModifier);
+        QCOMPARE(tab()->path(), m_tmp.path());
+        QCOMPARE(edit->cursorPosition(), 0);
+        key(Qt::Key_End, Qt::ControlModifier);
+        QCOMPARE(edit->cursorPosition(), 4);
+        key(Qt::Key_Escape);
+        tab()->selectPaths({p("Alpha")});
+        QTRY_COMPARE(tab()->selectedPaths(), QStringList{p("Alpha")});
+        key(Qt::Key_Return);
+        QTRY_COMPARE(focus()->objectName(), QStringLiteral("renameEdit"));
+        auto *rename = qobject_cast<QLineEdit *>(focus());
+        QVERIFY(rename);
+        key(Qt::Key_Home, Qt::ControlModifier);
+        QCOMPARE(rename->cursorPosition(), 0);
+        key(Qt::Key_End, Qt::ControlModifier);
+        QCOMPARE(rename->cursorPosition(), 5);
+        key(Qt::Key_Escape);
+        key(Qt::Key_Down, Qt::AltModifier);
+        QTRY_VERIFY(qobject_cast<TerminalWidget *>(focus()));
+        key(Qt::Key_Home, Qt::ControlModifier);
+        key(Qt::Key_End, Qt::ControlModifier);
+        QCOMPARE(tab()->path(), m_tmp.path());
+        QVERIFY(qobject_cast<TerminalWidget *>(focus()));
+    }
+#endif
+
     void reboundKeyWorksInTheWindow()
     {
         // The capture window and the rebinding rules: unit_widgets shortcutsCanBeRebound.

@@ -4,6 +4,7 @@
 
 #include <QAction>
 #include <QKeyEvent>
+#include <QLineEdit>
 
 namespace {
 
@@ -277,6 +278,29 @@ bool Shortcuts::matches(const QString &id, const QKeyEvent *event) const
         if (k.matches(pressed) == QKeySequence::ExactMatch)
             return true;
     return false;
+}
+
+// Search and inline rename share the file window's shortcuts. QLineEdit on Linux
+// does not move for Ctrl+Home/End, even when it claims the shortcut override.
+bool Shortcuts::eventFilter(QObject *obj, QEvent *event)
+{
+    if (event->type() != QEvent::ShortcutOverride && event->type() != QEvent::KeyPress)
+        return false;
+    auto *key = static_cast<QKeyEvent *>(event);
+    const bool home = key->key() == Qt::Key_Home;
+    if ((!home && key->key() != Qt::Key_End) || key->modifiers() != Qt::ControlModifier)
+        return false;
+    auto *edit = qobject_cast<QLineEdit *>(obj);
+    if (!edit || !matches(home ? QStringLiteral("상위 폴더") : QStringLiteral("열기"), key))
+        return false;
+    event->accept();
+    if (event->type() == QEvent::KeyPress) {
+        if (home)
+            edit->home(false);
+        else
+            edit->end(false);
+    }
+    return true;
 }
 
 int Shortcuts::terminalTabIndex(const QKeyEvent *event) const

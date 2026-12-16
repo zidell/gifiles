@@ -53,6 +53,7 @@ signals:
 
 private:
     Shortcuts();
+    bool eventFilter(QObject *obj, QEvent *event) override;
     void store(const QString &id, const QList<QKeySequence> &keys);
     void applyAll();
 

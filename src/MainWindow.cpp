@@ -951,6 +951,9 @@ void MainWindow::createToolbar()
     showUpdate();
 
     m_search = new QLineEdit(m_toolbar);
+#ifdef Q_OS_LINUX
+    m_search->installEventFilter(Shortcuts::instance());
+#endif
     m_search->setObjectName(QStringLiteral("search"));
     m_search->setPlaceholderText(Gifiles::tr("검색"));
     m_search->setClearButtonEnabled(true);
