@@ -2834,6 +2834,22 @@ private slots:
             key(Qt::Key_Z, Qt::ControlModifier);
             QTRY_VERIFY(QFile::exists(p("fav/note.txt")));
         }
+        // A list folder over the upper part of the row (outside the divider) moves too.
+        {
+            QVERIFY(QDir().mkpath(p("fav/sub")));
+            write(QStringLiteral("fav/sub/item.txt"), "item");
+            QMimeData md;
+            md.setUrls({QUrl::fromLocalFile(p("fav/sub"))});
+            const QRect row = rowOf(A);
+            QVERIFY(drag(row.topLeft() + QPoint(40, row.height() / 5), &md) != Qt::IgnoreAction);
+            QTRY_VERIFY(QFile::exists(p("fav/A/sub/item.txt")));
+            QVERIFY(!QFile::exists(p("fav/sub")));
+            QCOMPARE(shown(), native({B, A, C}));
+            QTRY_VERIFY(App::instance()->canUndo());
+            tab()->focusView();
+            key(Qt::Key_Z, Qt::ControlModifier);
+            QTRY_VERIFY(QFile::exists(p("fav/sub/item.txt")));
+        }
         // A file dropped below everything becomes the last favorite; opening it shows it in its folder.
         {
             QMimeData md;

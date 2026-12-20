@@ -448,14 +448,14 @@ Sidebar::DropTarget Sidebar::dropTargetAt(const QPoint &pos, bool internal) cons
         }
         return t;
     }
-    // A favorite row: the top/bottom quarter (or anywhere, when reordering) means "insert here";
-    // the middle of a folder row means "drop into that folder".
+    // Reserve only a narrow band around the divider. Sidebar drags always reorder.
     const QRect r = visualItemRect(it);
     const int row = m_favorites->indexOfChild(it);
     const int y = pos.y();
+    const int edge = Theme::scale(3);
     const QFileInfo fi(path);
-    const bool folder = fi.isDir() && !util::isPackage(fi);
-    if (internal || !folder || y < r.top() + r.height() / 4 || y > r.bottom() - r.height() / 4) {
+    if (internal || y < r.top() + edge || y > r.bottom() - edge ||
+        (!util::usesGenericFileIcon(path) && (!fi.isDir() || util::isPackage(fi)))) {
         insertAt(y < r.center().y() ? row : row + 1);
         return t;
     }
@@ -467,8 +467,8 @@ Sidebar::DropTarget Sidebar::dropTargetAt(const QPoint &pos, bool internal) cons
 void Sidebar::clearDropFeedback()
 {
     m_dropLineY = -1;
+    m_dropFolder = QModelIndex();
     viewport()->update();
-    setCurrentPath(m_current);
 }
 
 QString Sidebar::currentPlace() const
@@ -556,24 +556,18 @@ void Sidebar::dragMoveEvent(QDragMoveEvent *e)
 {
     const bool internal = e->mimeData()->hasFormat(kFavoriteMime);
     const DropTarget t = dropTargetAt(e->position().toPoint(), internal);
+    m_dropFolder = t.kind == DropTarget::Into ? indexAt(e->position().toPoint()) : QModelIndex();
     m_dropLineY = t.kind == DropTarget::Insert ? t.lineY : -1;
     viewport()->update();
     switch (t.kind) {
     case DropTarget::None:
-        setCurrentPath(m_current);
         e->ignore();
         return;
     case DropTarget::Insert:
-        setCurrentPath(m_current);
         e->setDropAction(internal ? Qt::MoveAction : Qt::LinkAction);
         e->accept();
         return;
     case DropTarget::Into:
-        if (QTreeWidgetItem *it = itemAt(e->position().toPoint())) {
-            QSignalBlocker block(this);
-            clearSelection();
-            it->setSelected(true);
-        }
         e->acceptProposedAction();
         return;
     }
@@ -600,6 +594,12 @@ void Sidebar::dropEvent(QDropEvent *e)
         return;
     }
     if (t.kind == DropTarget::Into) {
+        // Remote favorites use a generic folder glyph. Only probe them on an actual drop.
+        if (util::usesGenericFileIcon(t.intoPath)) {
+            const QFileInfo fi(t.intoPath);
+            if (!fi.isDir() || util::isPackage(fi))
+                return e->ignore();
+        }
         // Handled asynchronously by the window (conflict prompts must not run inside the drag loop).
         const Qt::DropAction action = e->proposedAction();
         const Qt::KeyboardModifiers mods = e->modifiers();
@@ -611,12 +611,17 @@ void Sidebar::dropEvent(QDropEvent *e)
 void Sidebar::paintEvent(QPaintEvent *e)
 {
     QTreeWidget::paintEvent(e);
-    if (m_dropLineY < 0)
+    if (!m_dropFolder.isValid() && m_dropLineY < 0)
         return;
     QPainter p(viewport());
     p.setRenderHint(QPainter::Antialiasing);
     const QColor c = Theme::colors().accent;
     p.setPen(QPen(c, 2));
+    if (m_dropFolder.isValid()) {
+        const QRect rect = visualRect(m_dropFolder).adjusted(Theme::scale(4), 1, -2, -1);
+        p.drawRoundedRect(rect, Theme::scale(7), Theme::scale(7));
+        return;
+    }
     p.drawLine(QPointF(18, m_dropLineY), QPointF(viewport()->width() - 8, m_dropLineY));
     p.setBrush(Theme::colors().sidebarBg);
     p.drawEllipse(QPointF(14, m_dropLineY), 3.5, 3.5);

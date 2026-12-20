@@ -68,6 +68,7 @@ private:
     QTreeWidgetItem *m_locations = nullptr;
     QStringList m_volumeRoots;
     QString m_current;
+    QPersistentModelIndex m_dropFolder;
     int m_dropLineY = -1;
     QPoint m_pressPos;
     QString m_pressFavorite;
