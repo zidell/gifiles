@@ -7,6 +7,13 @@ README.md describes features and shortcuts for users; this file is for whoever c
 including the background behind non-obvious code and what is still unverified (end of this file).
 No progress logs or diaries in the repo: a fact that will matter again goes into this file.
 
+## Commit, push and deploy after every change
+
+After local verification, **immediately commit your own changes, push to `main` and complete deployment without waiting for another request or confirmation**. This repository rule overrides the global push-on-request default.
+If the remote is ahead, run `git pull --rebase` and retry. Never force push.
+Verify the remote commit and follow the applicable CI and deployment workflows through completion.
+Verify the published GitHub Release and update.json for app changes, or the Pages deployment for site changes. Markdown-only changes skip both workflows.
+
 Git: public repo `github.com/zidell/gifiles` (GPLv3, `LICENSE`; MIT until 2026-10-05), branch `main`. GitHub Actions
 (`.github/workflows/build.yml`) builds and runs all tests on Windows (MSVC), Linux (Ubuntu 22.04)
 and macOS (universal) on every push; **every push to main that passes becomes release
