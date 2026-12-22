@@ -381,6 +381,7 @@ Dependencies (macOS): `brew install qt cmake ninja libvterm pkgconf`.
 | `LICENSE`, `packaging/licenses` | MIT for Gifiles; notices and texts for what the builds ship (Qt LGPLv3 dynamically linked, FFmpeg, libvterm, D2Coding OFL), copied next to readme.txt — keep them in step when a bundled library changes |
 | `src/Updater` | automatic updates: signed update.json, download + checks, the swap helper |
 | `third_party/tweetnacl` | TweetNaCl (public domain), Ed25519 verification of update.json |
+| `src/Foreground*` | an opened app comes to the front, also when it hands the file to its running instance (Windows: foreground right + follow its window; Wayland: activation token; macOS does it itself) |
 | `src/OpenWith*` | "다음으로 열기" app list and remembered per-extension apps |
 | `src/Permissions` | macOS Full Disk Access guide |
 | `src/Theme`, `src/MacWindow.mm` | stylesheet, colors, glyphs, file colors; macOS title bar, window animation |

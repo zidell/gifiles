@@ -7,6 +7,7 @@
 // the user's own config.toml is never read or written.
 
 #include "Headless.h"
+#include "Foreground.h"
 
 #include "FileProxy.h"
 #include "FolderIndex.h"
@@ -327,6 +328,16 @@ private slots:
         QCOMPARE(util::elapsedTime(1923 * 60 * 1000LL), QStringLiteral("32:03:00"));
         QCOMPARE(util::elapsedTime(69783000), QStringLiteral("19:23:03"));
         QVERIFY(!util::usesGenericFileIcon(QDir::homePath()));
+    }
+
+    void openedAppComesForward()
+    {
+        using Foreground::Step;
+        QCOMPARE(Foreground::nextStep(false, 1000, 1000), Step::Stop); // it came by itself
+        QCOMPARE(Foreground::nextStep(true, -1, 1000), Step::Wait);    // still starting
+        QCOMPARE(Foreground::nextStep(true, 0, 1000), Step::Wait);     // a moment to come by itself
+        QCOMPARE(Foreground::nextStep(true, 1000, 1000), Step::Raise); // left behind Gifiles
+        QCOMPARE(Foreground::nextStep(true, -1, 60000), Step::Stop);   // no window: give up
     }
 
     void initTestCase()

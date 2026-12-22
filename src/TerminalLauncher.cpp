@@ -1,4 +1,5 @@
 #include "TerminalLauncher.h"
+#include "Foreground.h"
 #include "Settings.h"
 #include "Util.h"
 
@@ -229,6 +230,7 @@ bool launch(const QString &directory, const QString &line)
             a->startupInfo->dwFlags &= ~DWORD(STARTF_USESTDHANDLES);
         });
 #endif
+        Foreground::allowOthers(); // Windows Terminal may pass it to its running window
         return process.startDetached();
     }
     return false;

@@ -48,6 +48,7 @@ qt_add_library(gifiles_core STATIC
     src/Pty.h
     src/TerminalWidget.h src/TerminalWidget.cpp
     src/TerminalLauncher.h src/TerminalLauncher.cpp
+    src/Foreground.h src/Foreground.cpp
     src/OpenWith.h src/OpenWith.cpp
     src/SystemPreview.h src/SystemPreview.cpp
     src/Updater.h src/Updater.cpp
@@ -67,6 +68,14 @@ else()
     target_sources(gifiles_core PRIVATE src/PtyUnix.cpp)
     if(NOT APPLE)
         target_link_libraries(gifiles_core PUBLIC util) # forkpty
+        # Wayland activation tokens (Foreground.cpp) are only in Qt's private headers; optional.
+        if(NOT TARGET Qt6::GuiPrivate)
+            find_package(Qt6 QUIET COMPONENTS GuiPrivate) # its own package since 6.10
+        endif()
+        if(TARGET Qt6::GuiPrivate)
+            target_link_libraries(gifiles_core PRIVATE Qt6::GuiPrivate)
+            target_compile_definitions(gifiles_core PRIVATE GIFILES_XDG_ACTIVATION)
+        endif()
     endif()
 endif()
 

@@ -1,5 +1,6 @@
 #include "Settings.h"
 #include "ItemDelegate.h"
+#include "Foreground.h"
 #include "TerminalLauncher.h"
 #include "RecentFolders.h"
 #include "FolderTree.h"
@@ -1847,6 +1848,7 @@ SettingsDialog::SettingsDialog(QWidget *parent) : QDialog(parent, Qt::Window)
     auto *reveal = new QPushButton(util::revealShowText(), pathRow);
     connect(reveal, &QPushButton::clicked, this, [] {
         const util::Command c = util::revealCommand(Settings::configPath());
+        Foreground::allowOthers();
         if (!QProcess::startDetached(c.program, c.args))
             QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(Settings::configPath()).absolutePath()));
     });

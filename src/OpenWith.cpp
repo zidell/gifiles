@@ -1,3 +1,4 @@
+#include "Foreground.h"
 #include "Settings.h"
 #include "Util.h"
 #include "OpenWith.h"
@@ -11,16 +12,24 @@
 #include <QFileDialog>
 #include <QFileIconProvider>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shellapi.h>
+#include <shlwapi.h>
+#endif
 
 namespace OpenWith {
 
@@ -29,6 +38,39 @@ QString prefKey(const QString &file)
 {
     return QStringLiteral("open_with/") + QFileInfo(file).suffix().toLower();
 }
+
+#ifdef Q_OS_WIN
+// The .exe the system opens this file with; empty for Store apps (Windows activates those itself).
+QString systemProgram(const QString &file)
+{
+    const QString suffix = QFileInfo(file).suffix();
+    if (suffix.isEmpty())
+        return {};
+    wchar_t exe[MAX_PATH];
+    DWORD size = MAX_PATH;
+    const std::wstring ext = (QLatin1Char('.') + suffix).toStdWString();
+    if (AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_EXECUTABLE, ext.c_str(), nullptr, exe, &size) != S_OK)
+        return {};
+    const QString program = QString::fromWCharArray(exe);
+    return QFileInfo::exists(program) ? program : QString();
+}
+
+// What QDesktopServices::openUrl does, but it tells which process was started, so its app can be followed.
+void systemOpen(const QString &file)
+{
+    const std::wstring path = QDir::toNativeSeparators(file).toStdWString();
+    SHELLEXECUTEINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    info.lpFile = path.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    Foreground::allowOthers();
+    if (ShellExecuteExW(&info))
+        Foreground::follow(info.hProcess, systemProgram(file));
+    else
+        qWarning("OpenWith: ShellExecuteEx failed (%lu)", GetLastError());
+}
+#endif
 } // namespace
 
 QList<App> appsFor(const QString &file)
@@ -60,6 +102,12 @@ void open(const QString &file)
     const QString remembered = Settings::instance()->value(prefKey(file)).toString();
     if (!remembered.isEmpty() && openWith({file}, remembered))
         return;
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() == QLatin1String("windows")) { // headless tests catch openUrl instead
+        systemOpen(file);
+        return;
+    }
+#endif
     QDesktopServices::openUrl(QUrl::fromLocalFile(file));
 }
 
@@ -74,6 +122,7 @@ void showDialog(QWidget *parent, const QStringList &files)
         return;
 #ifdef Q_OS_WIN
     Q_UNUSED(parent);
+    Foreground::allowOthers();
     // Windows' own picker, including "Always use this app to open .ext files".
     QProcess::startDetached(QStringLiteral("rundll32.exe"),
                             {QStringLiteral("shell32.dll,OpenAs_RunDLL"), QDir::toNativeSeparators(files.first())});
@@ -172,8 +221,14 @@ QList<App> platformApps(const QString &)
 bool platformOpen(const QStringList &files, const QString &appId)
 {
     bool ok = true;
-    for (const QString &f : files)
-        ok = QProcess::startDetached(appId, {QDir::toNativeSeparators(f)}) && ok;
+    for (const QString &f : files) {
+        qint64 pid = 0;
+        Foreground::allowOthers();
+        if (QProcess::startDetached(appId, {QDir::toNativeSeparators(f)}, QString(), &pid))
+            Foreground::follow(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid)), appId);
+        else
+            ok = false;
+    }
     return ok;
 }
 #else
@@ -211,6 +266,28 @@ QList<App> platformApps(const QString &file)
 
 bool platformOpen(const QStringList &files, const QString &appId)
 {
+    // Wayland: `gio launch` leaves our activation token in the environment (gtk-launch replaces it with one of
+    // its own, which has no focus behind it). On X11 gtk-launch does the startup notification.
+    const QString desktop = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, appId);
+    const QString gio = QStandardPaths::findExecutable(QStringLiteral("gio"));
+    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland")) && !desktop.isEmpty() && !gio.isEmpty()) {
+        Foreground::withToken([gio, desktop, appId, files](const QString &token) {
+            bool ok = false;
+            if (!token.isEmpty()) {
+                QProcess p;
+                p.setProgram(gio);
+                p.setArguments(QStringList{QStringLiteral("launch"), desktop} + files);
+                QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+                env.insert(QStringLiteral("XDG_ACTIVATION_TOKEN"), token);
+                env.insert(QStringLiteral("DESKTOP_STARTUP_ID"), token);
+                p.setProcessEnvironment(env);
+                ok = p.startDetached();
+            }
+            if (!ok)
+                QProcess::startDetached(QStringLiteral("gtk-launch"), QStringList{appId} + files);
+        });
+        return true;
+    }
     QStringList args{appId};
     for (const QString &f : files)
         args << f;

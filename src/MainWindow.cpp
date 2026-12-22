@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Foreground.h"
 #include "TerminalLauncher.h"
 #include "FolderTree.h"
 #include "App.h"
@@ -2425,6 +2426,7 @@ void MainWindow::revealInFileManager()
         paths << tab()->path(); // the empty area's menu: the current folder
     for (const QString &p : paths.mid(0, 8)) {
         const util::Command c = util::revealCommand(p);
+        Foreground::allowOthers();
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         QProcess::startDetached(c.program, c.args);
 #else
@@ -2443,7 +2445,14 @@ void MainWindow::revealInFileManager()
                 proc->deleteLater();
             }
         });
-        proc->start(c.program, c.args);
+        // The last argument is ShowItems' startup id: the token lets the file manager's running window come forward.
+        Foreground::withToken([proc = QPointer<QProcess>(proc), c](const QString &token) {
+            if (!proc)
+                return;
+            QStringList args = c.args;
+            args.last() += token;
+            proc->start(c.program, args);
+        });
 #endif
     }
 }
